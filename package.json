@@ -1,0 +1,15 @@
+{
+  "name": "modelx",
+  "version": "3.1.0",
+  "description": "Free, deterministic threat modelling for AI and ML systems. Runs entirely in the browser.",
+  "license": "MIT",
+  "private": true,
+  "scripts": {
+    "build": "node scripts/build.js",
+    "test": "node scripts/build.js && node --test tests/rules.test.js tests/scenarios.test.js tests/report.test.js tests/features.test.js",
+    "serve": "npx --yes serve site"
+  },
+  "devDependencies": {
+    "js-yaml": "^4.1.0"
+  }
+}

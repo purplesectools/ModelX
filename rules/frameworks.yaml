@@ -1,0 +1,205 @@
+# Pinned framework versions. Every ID a rule cites must exist here; the test
+# suite fails otherwise. When a framework publishes a new edition, update this
+# file and run `pytest` to see which rules need re-mapping.
+
+owasp_llm:
+  label: OWASP Top 10 for LLM Applications
+  version: "2026"
+  status: Published (August 2026)
+  mapped_on: "2026-12-07"
+  url: https://genai.owasp.org/llm-top-10/
+  items:
+    LLM01: Prompt Injection
+    LLM02: Sensitive Information Disclosure
+    LLM03: Excessive Agency
+    LLM04: Supply Chain
+    LLM05: Data and Model Poisoning
+    LLM06: Unbounded Consumption
+    LLM07: Misinformation
+    LLM08: Hidden Context Exposure
+    LLM09: Vector and Embedding Weaknesses
+    LLM10: Improper Output Handling
+  # 2026 ID -> 2025 ID, shown next to each item because the 2025 list is still widely cited.
+  previous_edition:
+    LLM01: LLM01:2025
+    LLM02: LLM02:2025
+    LLM03: LLM06:2025
+    LLM04: LLM03:2025
+    LLM05: LLM04:2025
+    LLM06: LLM10:2025
+    LLM07: LLM09:2025
+    LLM08: LLM07:2025 (System Prompt Leakage)
+    LLM09: LLM08:2025
+    LLM10: LLM05:2025
+
+owasp_ml:
+  label: OWASP Machine Learning Security Top 10
+  version: "2023"
+  status: Draft (v0.3, 2023)
+  mapped_on: "2026-12-07"
+  url: https://owasp.org/www-project-machine-learning-security-top-10/
+  items:
+    ML01: Input Manipulation Attack
+    ML02: Data Poisoning Attack
+    ML03: Model Inversion Attack
+    ML04: Membership Inference Attack
+    ML05: Model Theft
+    ML06: AI Supply Chain Attacks
+    ML07: Transfer Learning Attack
+    ML08: Model Skewing
+    ML09: Output Integrity Attack
+    ML10: Model Poisoning
+
+owasp_asi:
+  label: OWASP Top 10 for Agentic Applications
+  version: "2026"
+  status: Published (December 2025)
+  mapped_on: "2026-12-07"
+  url: https://genai.owasp.org/resource/owasp-top-10-for-agentic-applications-for-2026/
+  items:
+    ASI01: Agent Goal Hijack
+    ASI02: Tool Misuse and Exploitation
+    ASI03: Identity and Privilege Abuse
+    ASI04: Agentic Supply Chain Vulnerabilities
+    ASI05: Unexpected Code Execution
+    ASI06: Memory and Context Poisoning
+    ASI07: Insecure Inter-Agent Communication
+    ASI08: Cascading Failures
+    ASI09: Human-Agent Trust Exploitation
+    ASI10: Rogue Agents
+
+owasp_mcp:
+  label: OWASP MCP Top 10
+  version: "2025 (beta)"
+  status: Beta
+  mapped_on: "2026-12-07"
+  url: https://owasp.org/www-project-mcp-top-10/
+  items:
+    MCP01: Token Mismanagement & Secret Exposure
+    MCP02: Privilege Escalation via Scope Creep
+    MCP03: Tool Poisoning
+    MCP04: Software Supply Chain Attacks & Dependency Tampering
+    MCP05: Command Injection & Execution
+    MCP06: Intent Flow Subversion
+    MCP07: Insufficient Authentication & Authorization
+    MCP08: Lack of Audit and Telemetry
+    MCP09: Shadow MCP Servers
+    MCP10: Context Injection & Over-Sharing
+
+atlas:
+  label: MITRE ATLAS
+  version: "2026.07"
+  status: Published data release
+  mapped_on: "2026-12-07"
+  url: https://atlas.mitre.org/
+  # Only the techniques this rule set cites. Add more from the pinned release as needed.
+  items:
+    AML.T0005: Create Proxy AI Model
+    AML.T0010: AI Supply Chain Compromise
+    AML.T0007: Discover AI Artifacts
+    AML.T0010.001: "AI Supply Chain Compromise: AI Software"
+    AML.T0010.002: "AI Supply Chain Compromise: Data"
+    AML.T0010.003: "AI Supply Chain Compromise: Model"
+    AML.T0010.005: "AI Supply Chain Compromise: AI Agent Tool"
+    AML.T0011.000: "User Execution: Unsafe AI Artifacts"
+    AML.T0011.002: "User Execution: Poisoned AI Agent Tool"
+    AML.T0012: Valid Accounts
+    AML.T0015: Evade AI Model
+    AML.T0018.000: "Manipulate AI Model: Poison AI Model"
+    AML.T0018.002: "Manipulate AI Model: Embed Malware"
+    AML.T0020: Training Data Poisoning
+    AML.T0024.000: "Exfiltration via AI Inference API: Infer Training Data Membership"
+    AML.T0024.001: "Exfiltration via AI Inference API: Invert AI Model"
+    AML.T0024.002: "Exfiltration via AI Inference API: Extract AI Model"
+    AML.T0025: Exfiltration via Cyber Means
+    AML.T0029: Denial of AI Service
+    AML.T0031: Erode AI Model Integrity
+    AML.T0034: Cost Harvesting
+    AML.T0034.002: "Cost Harvesting: Agentic Resource Consumption"
+    AML.T0035: AI Artifact Collection
+    AML.T0036: Data from Information Repositories
+    AML.T0040: AI Model Inference API Access
+    AML.T0041: Physical Environment Access
+    AML.T0043: Craft Adversarial Data
+    AML.T0043.004: "Craft Adversarial Data: Insert Backdoor Trigger"
+    AML.T0048.001: "External Harms: Reputational Harm"
+    AML.T0048.002: "External Harms: Societal Harm"
+    AML.T0048.003: "External Harms: User Harm"
+    AML.T0049: Exploit Public-Facing Application
+    AML.T0050: Command and Scripting Interpreter
+    AML.T0051.000: "LLM Prompt Injection: Direct"
+    AML.T0051.001: "LLM Prompt Injection: Indirect"
+    AML.T0052.001: "Phishing: Deepfake-Assisted Phishing"
+    AML.T0053: AI Agent Tool Invocation
+    AML.T0054: LLM Jailbreak
+    AML.T0055: Unsecured Credentials
+    AML.T0056: Extract LLM System Prompt
+    AML.T0057: LLM Data Leakage
+    AML.T0059: Erode Dataset Integrity
+    AML.T0060: Publish Hallucinated Entities
+    AML.T0062: Discover LLM Hallucinations
+    AML.T0066: Retrieval Content Crafting
+    AML.T0068: LLM Prompt Obfuscation
+    AML.T0069.002: "Discover LLM System Information: System Prompt"
+    AML.T0070: RAG Poisoning
+    AML.T0073: Impersonation
+    AML.T0077: LLM Response Rendering
+    AML.T0080.000: "AI Agent Context Poisoning: Memory"
+    AML.T0083: Credentials from AI Agent Configuration
+    AML.T0085.000: "Data from AI Services: RAG Databases"
+    AML.T0086: Exfiltration via AI Agent Tool Invocation
+    AML.T0088: Generate Deepfakes
+    AML.T0091.000: "Use Alternate Authentication Material: Application Access Token"
+    AML.T0093: Prompt Infiltration via Public-Facing Application
+    AML.T0098: AI Agent Tool Credential Harvesting
+    AML.T0101: Data Destruction via AI Agent Tool Invocation
+    AML.T0102: Generate Malicious Commands
+    AML.T0105: Escape to Host
+    AML.T0109: AI Supply Chain Rug Pull
+    AML.T0110.000: "AI Agent Tool Poisoning: Definition and Instructions"
+    AML.T0112.000: "Machine Compromise: Local AI Agent"
+    AML.T0115.000: "Publish Poisoned AI Artifacts: Datasets"
+    AML.T0115.002: "Publish Poisoned AI Artifacts: AI Agent Tools"
+
+nist_ai_rmf:
+  label: NIST AI RMF 1.0
+  version: "1.0"
+  status: Published (January 2023)
+  mapped_on: "2026-12-07"
+  url: https://www.nist.gov/itl/ai-risk-management-framework
+  items:
+    GOVERN 1.1: Legal and regulatory requirements are understood and managed
+    GOVERN 6.1: Policies address third-party AI risks
+    MAP 1.1: Intended purposes and deployment context are understood and documented
+    MAP 4.1: Third-party and legal risks of AI components are mapped
+    MAP 5.1: Likelihood and magnitude of each identified impact are characterised
+    MEASURE 2.5: System is valid and reliable
+    MEASURE 2.6: System is evaluated for safety risks
+    MEASURE 2.7: Security and resilience are evaluated
+    MEASURE 2.8: Transparency and accountability risks are examined
+    MEASURE 2.9: Model is explained and interpreted
+    MEASURE 2.10: Privacy risk is examined
+    MEASURE 2.11: Fairness and bias are evaluated
+    MANAGE 2.4: Mechanisms exist to supersede, disengage or deactivate AI systems
+    MANAGE 4.1: Post-deployment monitoring is in place
+
+nist_genai:
+  label: NIST AI 600-1 Generative AI Profile
+  version: "July 2024"
+  status: Published (final)
+  mapped_on: "2026-12-07"
+  url: https://doi.org/10.6028/NIST.AI.600-1
+  # IDs are the risk names exactly as published (Section 2), not invented numbers.
+  items:
+    CBRN Information or Capabilities: Easier access to chemical, biological, radiological or nuclear weapon information
+    Confabulation: Confidently stated but false or misleading content
+    "Dangerous, Violent, or Hateful Content": Content that incites, radicalises or threatens
+    Data Privacy: Leakage, unauthorised use or de-anonymisation of personal data
+    Environmental Impacts: Energy and resource use of training and operating GenAI
+    Harmful Bias or Homogenization: Perpetuated or amplified societal bias and disparities
+    Human-AI Configuration: Over-reliance, automation bias and inappropriate human-AI interaction
+    Information Integrity: False or misleading information generated and spread at scale
+    Information Security: Cyberattacks such as data poisoning and prompt injection against GenAI
+    Intellectual Property: Use or reproduction of protected material
+    "Obscene, Degrading, and/or Abusive Content": Obscene or abusive synthetic content
+    Value Chain and Component Integration: Non-transparent third-party components, data and models

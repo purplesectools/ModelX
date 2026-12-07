@@ -1,0 +1,66 @@
+# Executive-summary guidance shown for each capability the project has.
+# Keep it to a headline, three priorities and what matters less.
+guidance:
+  llm:
+    headline: "Treat every input and output as untrusted"
+    focus:
+      - "Put an AI gateway in front of the model: authentication, rate limits, injection screening, logging."
+      - "Treat user, retrieved and tool content as data, never instructions."
+      - "Validate and escape model output before it reaches HTML, SQL, shells or other systems."
+    less: "Classic ML attacks (membership inference, weight extraction) matter less unless you also train models."
+  rag:
+    headline: "Lock down what goes into the knowledge base and who can retrieve it"
+    focus:
+      - "Enforce each user's document permissions inside the retrieval query."
+      - "Scan and record provenance for content at ingestion."
+      - "Isolate tenants physically or by namespace, not by prompt."
+    less: "Model-stealing attacks matter less here than retrieval poisoning and authorization gaps."
+  agent:
+    headline: "Limit what the agent can do on its own"
+    focus:
+      - "Least-privilege tools and identities; nothing shared or admin-level."
+      - "Human approval for delete, send, payment and infrastructure actions, showing the concrete effect."
+      - "Sandboxed execution, egress allowlists, per-run budgets and a tested kill switch."
+    less: "Static ML attacks matter less; tool misuse and goal hijacking dominate."
+  mcp:
+    headline: "Treat every MCP server as a third party with your keys"
+    focus:
+      - "Allowlist servers; pin and monitor tool definitions for changes."
+      - "Per-user, short-lived, narrowly scoped tokens with no passthrough."
+      - "Log every tool call centrally."
+    less: "Model-level attacks matter less than tool poisoning and token misuse."
+  harness:
+    headline: "Assume the workspace is hostile"
+    focus:
+      - "Ask before running commands by default; make auto-approve explicit and visible."
+      - "Run agents where real developer and CI credentials are unreachable."
+      - "Review, pin and inventory plugins, skills and extensions."
+    less: "Content-moderation concerns matter less than code execution and credential theft."
+  train:
+    headline: "Protect the data and the model as crown jewels"
+    focus:
+      - "Track training-data provenance; validate data before every retrain."
+      - "Lock down and sign model artifacts and the pipeline; load only safe, verified pretrained files."
+      - "Harden the inference API: minimal outputs, rate limits, probing detection, drift monitoring."
+    less: "Prompt-injection defences matter less unless an LLM sits in front of the model."
+  genmedia:
+    headline: "Prevent impersonation and make outputs traceable"
+    focus:
+      - "Block or consent-gate real-person likeness and voice generation."
+      - "Attach C2PA provenance and robust watermarks; disclose AI generation."
+      - "Moderate prompts and outputs, and check training-data licences."
+    less: "Inference-API theft matters less than misuse of generated content."
+  media_in:
+    headline: "Uploads are an attack surface twice over"
+    focus:
+      - "Validate file types and sizes; process uploads in isolated workers."
+      - "Run text extracted by OCR, PDF parsing or speech-to-text through injection checks."
+      - "Patch file-parsing libraries quickly."
+    less: ""
+  edge:
+    headline: "Devices are in the attacker's hands"
+    focus:
+      - "Encrypt on-device models with hardware-backed keys."
+      - "Sign and verify every model and firmware update."
+      - "Test against physical adversarial inputs and keep safety fallbacks."
+    less: "Server-side rate limiting does little against an attacker who holds the device."

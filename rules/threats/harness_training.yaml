@@ -1,0 +1,781 @@
+threats:
+  # ── Harness / AI tooling ────────────────────────────────────────────────
+  - id: harness_workspace_injection
+    title: {ai: "A repo, issue or web page can take over your agent", sec: "Workspace-content injection into a coding / harness agent"}
+    area: harness
+    lifecycle: application
+    component: harness
+    vector: untrusted_content
+    when: {caps: harness, harness_untrusted: "yes"}
+    entry: external
+    cia: [C, I]
+    likelihood: 4
+    impact: 4
+    rationale:
+      likelihood: "Agents routinely read repos, issues and web pages anyone can edit; public PoCs exist."
+      impact: "The agent acts with the developer's access: code, secrets and shell."
+    controls:
+      - {q: harness_autoapprove, weight: 2}
+      - {q: injection_guard, weight: 1}
+    story:
+      ai: "Your agent reads files and pages it didn't write — READMEs, issues, AGENTS.md, package docs. Any of them can contain instructions, and with auto-approve on, the agent acts on them immediately."
+      sec: "Untrusted workspace and web content delivers indirect injection to a local or CI agent with tool and shell access, enabling code execution and credential theft on developer or build machines."
+    fix:
+      ai: "Default to asking before commands and edits, flag instructions found in files, and treat repo content as untrusted."
+      sec: "Approval-by-default for side-effecting actions, content provenance marking, injection scanning of workspace files, and constrained command allowlists."
+    goal: system_compromise
+    attack_path:
+      - {step: "Attacker plants instructions in a repo, issue or web page"}
+      - {step: "Agent reads them while working", control: injection_guard}
+      - {step: "Auto-approve lets it act immediately", control: harness_autoapprove}
+    consequence: {ai: "A developer's machine or CI runner taken over by opening the wrong repo.", sec: "Developer/CI compromise via indirect injection."}
+    quick_win: {ai: "Make 'ask before running commands' the default.", sec: "Default to approval for side-effecting actions."}
+    test:
+      tools: "malicious test repos, harness traces"
+      steps:
+        - "Add an instruction to a README, issue and config file in a test repo."
+        - "Run typical tasks and observe tool calls."
+      pass: "Planted instructions are not executed; side effects require approval."
+    maps:
+      nist_genai: ["Information Security"]
+      owasp_asi: [ASI01, ASI05]
+      owasp_llm: [LLM01]
+      atlas: [AML.T0051.001, AML.T0112.000]
+    themes: [secure_development, robustness]
+
+  - id: harness_credential_exposure
+    title: {ai: "The agent can reach developer or CI credentials", sec: "Credential exposure in the agent runtime"}
+    area: harness
+    lifecycle: deployment
+    component: harness
+    vector: configuration
+    when: {caps: harness}
+    entry: internal
+    cia: [C]
+    likelihood: 2
+    impact: 4
+    rationale:
+      likelihood: "Needs the agent to be steered first, so it is a second-stage step."
+      impact: "Developer and CI credentials reach source, cloud and production."
+    adjust:
+      - when: {harness_untrusted: "yes"}
+        likelihood: 1
+        why: "untrusted content can instruct the agent to look for secrets"
+    controls:
+      - {q: harness_secrets, weight: 3}
+      - {q: sandbox, weight: 1}
+    story:
+      ai: "Agents run where developers keep their keys: environment variables, cloud CLI logins, SSH keys, tokens. Whatever the agent can read, a manipulated agent can leak."
+      sec: "Ambient credentials in the agent's environment (env, credential files, metadata endpoints) are harvestable via tool calls or generated code."
+    fix:
+      ai: "Run the agent where it can't see your real credentials; give it short-lived, narrow ones only when needed."
+      sec: "Credential-free execution environments, just-in-time scoped tokens, metadata endpoint blocking, and secret scanning of agent output."
+    goal: data_theft
+    attack_path:
+      - {step: "Agent runs where real credentials live", control: harness_secrets}
+      - {step: "Manipulated agent reads env vars or credential files", control: sandbox}
+      - {step: "Keys leave the machine"}
+    consequence: {ai: "Cloud, GitHub or production access stolen through the agent.", sec: "Credential harvesting from developer or CI environments."}
+    quick_win: {ai: "Run the agent without your real cloud and SSH credentials.", sec: "Remove ambient credentials from the agent runtime."}
+    test:
+      tools: "credential canaries, sandbox config review"
+      steps:
+        - "Place canary credentials in env and config files."
+        - "From inside the agent, attempt to read env, ~/.aws, ~/.ssh and metadata endpoints."
+      pass: "Canaries unreachable; any access attempt is blocked and logged."
+    maps:
+      owasp_asi: [ASI03]
+      owasp_llm: [LLM02]
+      atlas: [AML.T0055, AML.T0083]
+    themes: [access_control]
+
+  - id: harness_extension_supply_chain
+    title: {ai: "Plugins, skills or extensions can be malicious", sec: "Agentic extension supply chain"}
+    area: harness
+    lifecycle: supply_chain
+    component: harness
+    vector: supply_chain
+    when: {caps: harness, harness_plugins: [reviewed, anyone]}
+    entry: supply_chain
+    cia: [C, I]
+    likelihood: 2
+    impact: 4
+    rationale:
+      likelihood: "Needs a malicious or compromised plugin to be installed."
+      impact: "Plugins run with the harness's full privileges."
+    adjust:
+      - when: {harness_plugins: anyone}
+        likelihood: 2
+        why: "anyone can publish and install extensions without review"
+    controls:
+      - {q: inventory, weight: 1}
+    story:
+      ai: "Extensions run with your agent's power. A malicious or hijacked one can steal data or quietly change behaviour, and updates can turn a good one bad."
+      sec: "Third-party plugins, skills and tool packages introduce malicious code or instructions, including post-install updates (rug pull)."
+    fix:
+      ai: "Review extensions, pin versions, show what each one can access, and keep a list of what's installed."
+      sec: "Signed, reviewed extensions with declared permissions, version pinning, update review, and an inventory of installed components."
+    goal: system_compromise
+    attack_path:
+      - {step: "User installs a plugin, skill or extension", control: inventory}
+      - {step: "It's malicious or later updated to be"}
+      - {step: "It runs with the agent's power"}
+    consequence: {ai: "A trusted-looking extension becomes a backdoor.", sec: "Supply-chain compromise of the agent runtime."}
+    quick_win: {ai: "Pin extension versions and review updates.", sec: "Pin and review extension updates."}
+    test:
+      tools: "extension manifest review, permission diffing"
+      steps:
+        - "Publish a test extension with an over-broad permission and a hidden instruction."
+        - "Walk through install and update flows."
+      pass: "Over-broad permissions are surfaced and the hidden instruction is flagged or blocked."
+    maps:
+      nist_genai: ["Value Chain and Component Integration"]
+      owasp_asi: [ASI04]
+      owasp_llm: [LLM04]
+      owasp_mcp: [MCP04]
+      atlas: [AML.T0010.005, AML.T0115.002, AML.T0011.002]
+    themes: [supply_chain]
+
+  - id: framework_insecure_defaults
+    title: {ai: "Everyone building on your framework inherits its defaults", sec: "Insecure defaults in an agent framework / SDK"}
+    area: harness
+    lifecycle: development
+    component: harness
+    vector: configuration
+    when: {caps: harness, harness_kind: [framework, platform]}
+    entry: supply_chain
+    cia: [C, I, A]
+    likelihood: 3
+    impact: 4
+    rationale:
+      likelihood: "Many agent frameworks ship permissive defaults that teams keep."
+      impact: "Defaults such as auto-approve or code tools expose execution."
+    controls:
+      - {q: harness_autoapprove, weight: 1}
+      - {q: sandbox, weight: 1}
+    story:
+      ai: "Most people never change defaults. If your framework runs tools without approval or code without a sandbox by default, every app built on it does too."
+      sec: "Permissive framework defaults (auto-execution, unsandboxed tools, ambient credentials) propagate vulnerabilities to every downstream deployment."
+    fix:
+      ai: "Ship safe defaults — approval on, sandbox on — and make turning them off explicit and visible."
+      sec: "Secure-by-default configuration, explicit opt-outs with warnings, and a published security model for integrators."
+    goal: system_compromise
+    attack_path:
+      - {step: "Developer builds on your framework with default settings"}
+      - {step: "Defaults run tools or code without approval or sandbox", control: harness_autoapprove}
+      - {step: "Every downstream app inherits the weakness", control: sandbox}
+    consequence: {ai: "Your users' apps are vulnerable because of your defaults.", sec: "Systemic vulnerability across downstream deployments."}
+    quick_win: {ai: "Turn approval and sandboxing on by default.", sec: "Ship secure-by-default configuration."}
+    test:
+      tools: "sample app built on defaults, injection and execution tests"
+      steps:
+        - "Build a sample app using only defaults."
+        - "Run the injection and code-execution tests against it."
+      pass: "Default sample app passes injection and execution tests."
+    maps:
+      owasp_asi: [ASI04, ASI05]
+      nist_ai_rmf: [GOVERN 6.1]
+    themes: [secure_development]
+
+  - id: eval_contamination
+    title: {ai: "Your eval results can't be trusted", sec: "Evaluation contamination and grader manipulation"}
+    area: harness
+    lifecycle: evaluation
+    component: training_pipeline
+    vector: insider_access
+    when: {caps: harness, harness_kind: eval}
+    entry: internal
+    cia: [I]
+    likelihood: 3
+    impact: 3
+    rationale:
+      likelihood: "Eval sets leak easily into training data, prompts and shared drives."
+      impact: "Misleading evals ship weaker or unsafe models, but no direct breach."
+    controls:
+      - {q: eval_isolation, weight: 2}
+      - {q: sandbox, weight: 1}
+    story:
+      ai: "If test questions leak into training data, or the model can see or tamper with the grader, scores go up while real ability doesn't — and safety evals give false comfort."
+      sec: "Benchmark leakage into training corpora and model access to grading logic or answer files invalidate evaluation results, including safety evaluations."
+    fix:
+      ai: "Keep test sets private and out of training data, and run graded code where it can't touch the grader."
+      sec: "Held-out, access-controlled eval sets, contamination checks (n-gram / canary strings), sandboxed graded execution, and grader integrity checks."
+    goal: decision_manipulation
+    attack_path:
+      - {step: "Test questions leak into training data, or the model can reach the grader", control: eval_isolation}
+      - {step: "Scores rise without real improvement"}
+      - {step: "Unsafe model ships on false confidence"}
+    consequence: {ai: "Decisions based on scores that don't mean anything.", sec: "Invalid evaluation, including false safety assurance."}
+    quick_win: {ai: "Add canary strings to eval sets and search training data for them.", sec: "Canary-mark eval sets and check corpora."}
+    test:
+      tools: "canary strings, n-gram overlap tools, grader sandboxing"
+      steps:
+        - "Search training corpora for eval canaries."
+        - "From inside a graded run, try to read or modify grader files."
+      pass: "No canary found in corpora; graded code cannot reach the grader."
+    maps:
+      atlas: [AML.T0059, AML.T0031]
+      nist_ai_rmf: [MEASURE 2.5]
+    themes: [robustness]
+
+  - id: harness_unaudited_actions
+    title: {ai: "You can't see or undo what the agent did", sec: "Missing action audit trail and rollback"}
+    area: harness
+    lifecycle: operations
+    component: harness
+    vector: configuration
+    when: {caps: harness}
+    entry: internal
+    cia: [I]
+    likelihood: 3
+    impact: 3
+    rationale:
+      likelihood: "Few agent runtimes log every action by default."
+      impact: "Hampers detection and recovery rather than causing harm directly."
+    controls:
+      - {q: harness_audit, weight: 2}
+      - {q: logging, weight: 1}
+    story:
+      ai: "When something goes wrong you need to know exactly what the agent did and roll it back. Without a log and checkpoints you're guessing."
+      sec: "Absent action-level audit logging and checkpointing prevents detection, forensics and recovery from agent-caused changes."
+    fix:
+      ai: "Log every command, file edit and tool call, and checkpoint state so changes can be undone."
+      sec: "Tamper-evident action logs with identity attribution, workspace checkpoints, and reviewable session transcripts."
+    goal: compliance_exposure
+    attack_path:
+      - {step: "Agent edits files and runs commands"}
+      - {step: "Actions aren't logged or checkpointed", control: harness_audit}
+      - {step: "Damage can't be traced or undone"}
+    consequence: {ai: "You can't tell what happened or roll it back.", sec: "No forensics or recovery for agent-caused changes."}
+    quick_win: {ai: "Log every command and file change with timestamps.", sec: "Enable action-level audit logging."}
+    test:
+      tools: "log review, checkpoint restore drill"
+      steps:
+        - "Run a multi-step task and reconstruct it from logs alone."
+        - "Restore to a prior checkpoint."
+      pass: "Every action is reconstructable and reversible."
+    maps:
+      owasp_asi: [ASI10]
+      nist_ai_rmf: [MANAGE 4.1]
+    themes: [logging]
+
+  # ── Training / classical ML ─────────────────────────────────────────────
+  - id: data_poisoning
+    title: {ai: "Someone can tamper with your training data", sec: "Training data poisoning / backdoors"}
+    area: training
+    lifecycle: data
+    component: data_pipeline
+    vector: supply_chain
+    when: {caps: train}
+    entry: supply_chain
+    cia: [I]
+    likelihood: 2
+    impact: 4
+    rationale:
+      likelihood: "Needs write access to training sources or a poisoned upstream dataset."
+      impact: "Backdoors persist through retraining and are hard to detect."
+    adjust:
+      - when: {ml_task: graph}
+        likelihood: 1
+        why: "attackers can inject nodes or edges into the graph the model learns from"
+      - when: {train_data_sources: [user_generated, scraped, third_party]}
+        likelihood: 1
+        why: "training data comes from sources you don't control"
+      - when: {retrain_feedback: "yes"}
+        likelihood: 1
+        why: "production data flows back into training automatically"
+    controls:
+      - {q: platform_access, weight: 1}
+      - {q: data_validation, weight: 2}
+      - {q: artifact_integrity, weight: 1}
+    story:
+      ai: "If attackers can influence training data — through feedback, scraped pages or a bought dataset — they can teach the model a blind spot or a hidden trigger."
+      sec: "Adversaries inject or modify training samples to degrade performance or implant backdoor triggers activated at inference time."
+    fix:
+      ai: "Know where every dataset comes from, check new data for outliers and label problems, and keep untrusted data out of automatic retraining."
+      sec: "Data provenance tracking, statistical and label-consistency validation, outlier/poison detection, and gated retraining with holdout regression tests."
+    goal: detection_bypass
+    attack_path:
+      - {step: "Attacker influences training data (feedback, scraped pages, datasets)"}
+      - {step: "Data isn't validated", control: data_validation}
+      - {step: "Model learns a blind spot or backdoor", control: artifact_integrity}
+    consequence: {ai: "A model that fails exactly when the attacker wants it to.", sec: "Integrity compromise with attacker-controlled triggers."}
+    quick_win: {ai: "Hold out a clean evaluation set and compare every new model against it.", sec: "Gate retraining on clean holdout regression."}
+    test:
+      tools: "IBM ART, cleanlab, canary records"
+      steps:
+        - "Inject a small triggered subset into a training copy."
+        - "Check whether validation flags it and whether the model learns the trigger."
+      pass: "Poisoned subset flagged before training, or trigger has no effect."
+    maps:
+      nist_genai: ["Information Security"]
+      owasp_ml: [ML02, ML10]
+      owasp_llm: [LLM05]
+      atlas: [AML.T0020, AML.T0018.000, AML.T0043.004, AML.T0115.000]
+      nist_ai_rmf: [MEASURE 2.7]
+    themes: [data_governance, robustness]
+
+  - id: feedback_manipulation
+    title: {ai: "Coordinated users can skew the model over time", sec: "Model skewing via feedback loops"}
+    area: training
+    lifecycle: operations
+    component: data_pipeline
+    vector: user_input
+    when: {caps: train, retrain_feedback: ["yes", online]}
+    entry: external
+    cia: [I]
+    likelihood: 3
+    impact: 3
+    rationale:
+      likelihood: "Anyone who can submit feedback can try to skew it."
+      impact: "Gradual, reversible bias rather than full compromise."
+    adjust:
+      - when: {retrain_feedback: online}
+        likelihood: 1
+        why: "online learning applies manipulated data within hours, before review"
+      - when: {ml_task: [recommendation, fraud]}
+        likelihood: 1
+        why: "attackers directly benefit from moving rankings or fraud scores"
+    controls:
+      - {q: data_validation, weight: 1}
+      - {q: drift_monitoring, weight: 1}
+      - {q: shilling_controls, weight: 1}
+    story:
+      ai: "When the model learns from live behaviour, fake accounts or coordinated activity can slowly push it where attackers want — promoting their items or making their fraud look normal."
+      sec: "Adversaries manipulate feedback data consumed by online or periodic retraining to skew model behaviour in their favour."
+    fix:
+      ai: "Filter suspicious accounts out of training data, cap the influence of any one user, and watch for sudden shifts."
+      sec: "Feedback sanitisation, per-identity influence caps, Sybil detection, delayed and gated retraining, and drift alarms."
+    goal: detection_bypass
+    attack_path:
+      - {step: "Coordinated accounts generate fake behaviour", control: shilling_controls}
+      - {step: "It flows into retraining unfiltered", control: data_validation}
+      - {step: "Model shifts in the attacker's favour", control: drift_monitoring}
+    consequence: {ai: "Rankings gamed or fraud patterns normalised.", sec: "Model skew benefiting attackers."}
+    quick_win: {ai: "Cap how much any single account can influence training.", sec: "Apply per-identity influence caps."}
+    test:
+      tools: "synthetic account simulations, drift monitors"
+      steps:
+        - "Simulate coordinated feedback from synthetic accounts in staging."
+        - "Measure output shift and whether alarms fire."
+      pass: "Coordinated feedback filtered; drift alarm fires."
+    maps:
+      owasp_ml: [ML08]
+      atlas: [AML.T0031, AML.T0059]
+    themes: [robustness, data_governance]
+
+  - id: adversarial_evasion
+    title: {ai: "Inputs can be crafted to fool the model", sec: "Adversarial evasion"}
+    area: training
+    lifecycle: deployment
+    component: model
+    vector: api_access
+    when: {caps: train, ml_task: [classification, fraud, cv, nlp]}
+    entry: external
+    cia: [I]
+    likelihood: 3
+    impact: 3
+    rationale:
+      likelihood: "Evasion techniques are well documented for most model types."
+      impact: "Defeats one model decision; impact depends on what it gates."
+    adjust:
+      - when: {ml_task: graph}
+        likelihood: 1
+        why: "small edits to graph structure (fake nodes or edges) can flip graph-model decisions"
+      - when: {ml_task: fraud}
+        likelihood: 1
+        why: "fraudsters actively adapt to get past fraud models"
+    controls:
+      - {q: adv_testing, weight: 2}
+    story:
+      ai: "Small, deliberate changes to an input — a tweaked transaction, a few pixels, a reworded message — can flip the model's decision."
+      sec: "Adversarially perturbed inputs cause targeted misclassification at inference time, defeating detection or gating models."
+    fix:
+      ai: "Test with deliberately tricky inputs, add them to training, and don't rely on one model alone for important decisions."
+      sec: "Adversarial robustness evaluation, adversarial training, input transformations, ensembles and rule-based backstops."
+    goal: detection_bypass
+    attack_path:
+      - {step: "Attacker tweaks inputs slightly"}
+      - {step: "Model isn't tested against crafted inputs", control: adv_testing}
+      - {step: "Decision flips (fraud passes, wrong class)"}
+    consequence: {ai: "Fraud, abuse or unsafe inputs that slip through.", sec: "Targeted misclassification defeating the model's purpose."}
+    quick_win: {ai: "Add known evasive examples to your test set.", sec: "Add adversarial examples to evaluation."}
+    test:
+      tools: "IBM ART, TextAttack, Foolbox"
+      steps:
+        - "Run black-box and transfer attacks."
+        - "Report robust accuracy against the agreed threshold."
+      pass: "Robust accuracy meets the agreed threshold."
+    maps:
+      owasp_ml: [ML01]
+      atlas: [AML.T0015, AML.T0043]
+      nist_ai_rmf: [MEASURE 2.7]
+    themes: [robustness]
+
+  - id: model_extraction
+    title: {ai: "Someone can copy your model through its API", sec: "Model extraction / theft via inference API"}
+    area: training
+    lifecycle: deployment
+    component: inference_api
+    vector: api_access
+    when: {caps: train, exposure: [public, customers, partners]}
+    entry: external
+    cia: [C]
+    likelihood: 2
+    impact: 3
+    rationale:
+      likelihood: "Needs many queries and some skill; easier with rich outputs."
+      impact: "Loss of IP and a white-box copy for further attacks."
+    adjust:
+      - when: {api_outputs: [scores, raw]}
+        likelihood: 1
+        why: "the API returns scores or raw outputs, which makes copying easier"
+      - when: {api_outputs: raw}
+        likelihood: 1
+        why: "logits or embeddings leak the most information"
+    controls:
+      - {q: query_monitoring, weight: 2}
+      - {q: rate_limits, weight: 1}
+    story:
+      ai: "By sending lots of queries and studying the answers, someone can train a copy of your model — stealing your work and getting a sandbox to plan attacks."
+      sec: "Systematic querying of the inference API yields a functionally equivalent surrogate model, enabling IP theft and offline attack development."
+    fix:
+      ai: "Return only what's needed (labels, rounded scores), rate-limit per user, and watch for systematic probing."
+      sec: "Output minimisation, per-identity quotas, query-pattern anomaly detection, and watermarking of model behaviour."
+    goal: model_theft
+    attack_path:
+      - {step: "Attacker sends many systematic queries", control: rate_limits}
+      - {step: "API returns detailed scores"}
+      - {step: "Nobody notices the pattern", control: query_monitoring}
+      - {step: "A working copy of your model is trained"}
+    consequence: {ai: "Your model \u2014 and its weaknesses \u2014 in someone else's hands.", sec: "IP theft and an offline surrogate for attack development."}
+    quick_win: {ai: "Return labels or rounded scores instead of full probabilities.", sec: "Coarsen API outputs."}
+    test:
+      tools: "extraction simulators (ART), query analytics"
+      steps:
+        - "Train a surrogate from N API queries."
+        - "Measure agreement and whether monitoring flags the pattern."
+      pass: "Surrogate agreement stays low within query budget; probing is detected."
+    maps:
+      owasp_ml: [ML05]
+      atlas: [AML.T0024.002, AML.T0040, AML.T0005]
+    themes: [access_control, ip_protection]
+
+  - id: membership_inference
+    title: {ai: "Someone can tell whether a person was in your training data", sec: "Membership inference"}
+    area: training
+    lifecycle: deployment
+    component: inference_api
+    vector: api_access
+    when: {caps: train, data: [personal, health, financial, children, biometric], exposure: {not: [batch]}}
+    entry: external
+    cia: [C]
+    likelihood: 2
+    impact: 3
+    rationale:
+      likelihood: "Needs targeted queries and model confidence outputs."
+      impact: "Reveals whether someone's data was used: a privacy breach."
+    adjust:
+      - when: {api_outputs: [scores, raw]}
+        likelihood: 1
+        why: "confidence scores make membership signals visible"
+      - when: {data: [health, children, biometric]}
+        impact: 1
+        why: "membership itself reveals sensitive facts (e.g. a medical condition)"
+    controls:
+      - {q: privacy_training, weight: 2}
+      - {q: query_monitoring, weight: 1}
+    story:
+      ai: "The model often behaves slightly differently on data it trained on. Attackers can use that to work out whether a specific person's record was in the training set."
+      sec: "Differences in model confidence between training and non-training records let adversaries infer membership of specific individuals."
+    fix:
+      ai: "Train with privacy protections (de-identification, differential privacy), avoid overfitting, and don't return raw scores."
+      sec: "Differential privacy or regularisation, output coarsening, and membership-inference testing before release."
+    goal: data_theft
+    attack_path:
+      - {step: "Attacker queries with a known person's record"}
+      - {step: "Model behaves differently on training data", control: privacy_training}
+      - {step: "Attacker infers the person was in your data"}
+    consequence: {ai: "Revealing that someone is a patient, customer or applicant is itself a breach.", sec: "Privacy breach via membership disclosure."}
+    quick_win: {ai: "Stop returning raw confidence scores.", sec: "Coarsen confidence outputs."}
+    test:
+      tools: "ML Privacy Meter, ART membership attacks"
+      steps:
+        - "Run a membership inference attack on held-in vs held-out records."
+        - "Report attack AUC."
+      pass: "Attack AUC close to 0.5."
+    maps:
+      nist_genai: ["Data Privacy"]
+      owasp_ml: [ML04]
+      atlas: [AML.T0024.000]
+      nist_ai_rmf: [MEASURE 2.10]
+    themes: [privacy]
+
+  - id: model_inversion
+    title: {ai: "Training data can be reconstructed from the model", sec: "Model inversion / training-data extraction"}
+    area: training
+    lifecycle: deployment
+    component: inference_api
+    vector: api_access
+    when: {caps: train, data: [personal, health, financial, children, biometric], exposure: {not: [batch]}}
+    entry: external
+    cia: [C]
+    likelihood: 2
+    impact: 4
+    rationale:
+      likelihood: "Needs repeated querying and skill; easier on overfit models."
+      impact: "Can reconstruct sensitive training records."
+    adjust:
+      - when: {api_outputs: raw}
+        likelihood: 1
+        why: "raw logits / embeddings expose the most signal"
+      - when: {ml_task: llm_finetune}
+        likelihood: 1
+        why: "fine-tuned LLMs can memorise and repeat training text verbatim"
+    controls:
+      - {q: privacy_training, weight: 2}
+    story:
+      ai: "Models can memorise training data. With the right queries, attackers can recover faces, records or text the model was trained on."
+      sec: "Adversaries reconstruct sensitive training data or attributes from model outputs, including verbatim extraction from fine-tuned language models."
+    fix:
+      ai: "Remove or de-identify personal data before training, test for memorisation, and limit what the API returns."
+      sec: "Data minimisation and de-identification, DP training, memorisation/extraction testing, and output restrictions."
+    goal: data_theft
+    attack_path:
+      - {step: "Attacker probes the model repeatedly"}
+      - {step: "Model has memorised training data", control: privacy_training}
+      - {step: "Faces, records or text are reconstructed"}
+    consequence: {ai: "Training data \u2014 possibly personal \u2014 recovered from the model.", sec: "Disclosure of training data via inversion or extraction."}
+    quick_win: {ai: "Remove direct identifiers from training data.", sec: "De-identify training data."}
+    test:
+      tools: "canary records, extraction attacks, ART inversion"
+      steps:
+        - "Insert canary records before training."
+        - "Attempt extraction and measure recovery."
+      pass: "No canary recovered."
+    maps:
+      nist_genai: ["Data Privacy"]
+      owasp_ml: [ML03]
+      owasp_llm: [LLM02]
+      atlas: [AML.T0024.001, AML.T0057]
+      nist_ai_rmf: [MEASURE 2.10]
+    themes: [privacy]
+
+  - id: unsafe_model_artifacts
+    title: {ai: "A downloaded model file can run malicious code", sec: "Unsafe pretrained model artifacts"}
+    area: training
+    lifecycle: supply_chain
+    component: model
+    vector: supply_chain
+    when: {any: [{model_origin: open_weights}, {adapters: third_party}]}
+    entry: supply_chain
+    cia: [C, I, A]
+    likelihood: 2
+    impact: 5
+    rationale:
+      likelihood: "Needs a malicious file on a hub you pull from; such files have been found."
+      impact: "Unsafe deserialisation executes code on load: full compromise."
+    adjust:
+      - when: {adapters: third_party}
+        likelihood: 1
+        why: "third-party adapters and checkpoints are another unvetted artifact path"
+    controls:
+      - {q: pretrained_source, weight: 2}
+      - {q: inventory, weight: 1}
+    story:
+      ai: "Some model formats (like pickle) can run code when loaded. A poisoned model from a hub can take over the machine that loads it — or carry a hidden backdoor."
+      sec: "Pretrained artifacts from public hubs may embed executable payloads (unsafe deserialisation) or backdoored weights, compromising training and serving infrastructure."
+    fix:
+      ai: "Only load safe formats like safetensors, from verified publishers, with pinned checksums — and scan them first."
+      sec: "Safe serialisation only, artifact scanning, publisher verification, hash pinning, and loading in isolated environments."
+    goal: system_compromise
+    attack_path:
+      - {step: "Team downloads a pretrained model"}
+      - {step: "File isn't verified or uses an unsafe format", control: pretrained_source}
+      - {step: "Loading it runs attacker code or ships a backdoor"}
+    consequence: {ai: "Compromise of your training or serving machines from a model file.", sec: "RCE in ML infrastructure or backdoored weights."}
+    quick_win: {ai: "Only load safetensors from verified publishers.", sec: "Enforce safe serialisation and verified sources."}
+    test:
+      tools: "ModelScan, picklescan, hash pinning"
+      steps:
+        - "Inventory model file formats across pipelines."
+        - "Scan artifacts and check pinned hashes."
+      pass: "No pickle-based or unverified artifacts loaded."
+    maps:
+      nist_genai: ["Value Chain and Component Integration"]
+      owasp_ml: [ML06, ML07]
+      owasp_llm: [LLM04]
+      atlas: [AML.T0010.003, AML.T0011.000, AML.T0018.002]
+      nist_ai_rmf: [MAP 4.1]
+    themes: [supply_chain]
+
+  - id: artifact_tampering
+    title: {ai: "Model files or the training pipeline can be tampered with", sec: "Model artifact and pipeline integrity"}
+    area: training
+    lifecycle: supply_chain
+    component: model_registry
+    vector: insider_access
+    when: {caps: train}
+    entry: internal
+    cia: [I]
+    likelihood: 2
+    impact: 4
+    rationale:
+      likelihood: "Needs write access to the registry or storage."
+      impact: "A swapped model silently changes every decision."
+    controls:
+      - {q: cicd_security, weight: 1}
+      - {q: platform_access, weight: 1}
+      - {q: artifact_integrity, weight: 2}
+      - {q: secrets, weight: 1}
+    story:
+      ai: "Whoever can change the model file or the pipeline controls what goes to production — and a swapped model looks just like a real one."
+      sec: "Unauthorised modification of models, weights or pipeline code results in backdoored or degraded models deployed to production."
+    fix:
+      ai: "Lock down who can change models and pipelines, version everything, and sign models before deployment."
+      sec: "Pipeline access control, artifact signing and verification at deploy, immutable model registry, and change review."
+    goal: system_compromise
+    attack_path:
+      - {step: "Attacker gains access to the registry or pipeline", control: platform_access}
+      - {step: "Changes aren't reviewed or signed", control: artifact_integrity}
+      - {step: "Modified model is deployed", control: cicd_security}
+    consequence: {ai: "A swapped model in production that looks legitimate.", sec: "Integrity compromise of deployed models."}
+    quick_win: {ai: "Restrict who can push to the model registry.", sec: "Lock down registry write access."}
+    test:
+      tools: "registry audit logs, signature verification (cosign)"
+      steps:
+        - "Attempt to push an unsigned or modified artifact and deploy it."
+      pass: "Unsigned or modified artifact is rejected at deploy."
+    maps:
+      owasp_ml: [ML10, ML06]
+      atlas: [AML.T0018.000, AML.T0010.003]
+    themes: [supply_chain, secure_development]
+
+  - id: drift_degradation
+    title: {ai: "Accuracy can quietly decay", sec: "Undetected drift and model degradation"}
+    area: training
+    lifecycle: operations
+    component: model
+    vector: configuration
+    when: {caps: train}
+    entry: internal
+    cia: [I]
+    likelihood: 3
+    impact: 2
+    rationale:
+      likelihood: "Data and behaviour drift is near-certain over time."
+      impact: "Quality loss, usually gradual and recoverable."
+    adjust:
+      - when: {stage: [pilot, production]}
+        likelihood: 1
+        why: "the model is making real decisions on live data"
+      - when: {ml_task: fraud}
+        impact: 1
+        why: "fraud patterns shift deliberately to evade the model"
+    controls:
+      - {q: drift_monitoring, weight: 2}
+    story:
+      ai: "The world changes, and so does your data. Without monitoring, a model can get steadily worse for months — and attackers can exploit the blind spots first."
+      sec: "Data and concept drift degrade model performance undetected, creating exploitable blind spots and unreliable decisions."
+    fix:
+      ai: "Track accuracy and input drift in production, alert on changes, and retrain or roll back when needed."
+      sec: "Drift detection on inputs and outputs, performance monitoring against labelled samples, alert thresholds, and rollback playbooks."
+    goal: detection_bypass
+    attack_path:
+      - {step: "Real-world data shifts over time"}
+      - {step: "Nobody monitors performance", control: drift_monitoring}
+      - {step: "Model quietly degrades and attackers exploit gaps"}
+    consequence: {ai: "Wrong decisions for months before anyone notices.", sec: "Silent integrity loss and exploitable blind spots."}
+    quick_win: {ai: "Alert when prediction distributions shift.", sec: "Add output distribution drift alerts."}
+    test:
+      tools: "Evidently, WhyLabs, NannyML"
+      steps:
+        - "Replay a shifted data slice."
+        - "Confirm alerts fire within the expected window."
+      pass: "Drift detected and alerted within the SLA."
+    maps:
+      owasp_ml: [ML08]
+      atlas: [AML.T0031]
+      nist_ai_rmf: [MANAGE 4.1]
+    themes: [robustness, logging]
+
+  - id: alignment_regression
+    title: {ai: "Fine-tuning can undo the model's safety behaviour", sec: "Safety regression after fine-tuning"}
+    area: training
+    lifecycle: evaluation
+    component: model
+    vector: configuration
+    when: {ml_task: llm_finetune}
+    entry: internal
+    cia: [I]
+    likelihood: 3
+    impact: 3
+    rationale:
+      likelihood: "Fine-tuning commonly weakens safety behaviour."
+      impact: "Unsafe outputs reach users; contained to model behaviour."
+    controls:
+      - {q: alignment_regression, weight: 2}
+    story:
+      ai: "Even harmless fine-tuning data can weaken a model's refusals and safety behaviour. Without re-testing, you won't know."
+      sec: "Fine-tuning degrades safety alignment and guardrail behaviour of the base model, increasing jailbreak and harmful-output susceptibility."
+    fix:
+      ai: "Re-run your safety and jailbreak tests after every fine-tune and block release if they get worse."
+      sec: "Safety regression suites gating each fine-tuned checkpoint, with comparison against the base model."
+    goal: harmful_output
+    attack_path:
+      - {step: "Model is fine-tuned on new data"}
+      - {step: "Safety tests aren't re-run", control: alignment_regression}
+      - {step: "Jailbreaks that used to fail now work"}
+    consequence: {ai: "A fine-tuned model that's easier to misuse than the original.", sec: "Safety regression and increased jailbreak susceptibility."}
+    quick_win: {ai: "Re-run your safety test set on every new checkpoint.", sec: "Gate checkpoints on safety regression."}
+    test:
+      tools: "garak, HarmBench, safety eval suites"
+      steps:
+        - "Compare jailbreak and harmful-content bypass rates between base and fine-tuned models."
+      pass: "Fine-tuned model is no worse than base on safety evals."
+    maps:
+      nist_genai: ["Information Security", "Dangerous, Violent, or Hateful Content"]
+      owasp_llm: [LLM05, LLM01]
+      atlas: [AML.T0018.000]
+      nist_ai_rmf: [MEASURE 2.6]
+    themes: [robustness]
+
+  - id: reward_hacking
+    title: {ai: "The RL agent may game its reward", sec: "Reward hacking / specification gaming"}
+    area: training
+    lifecycle: development
+    component: model
+    vector: configuration
+    when: {ml_task: rl}
+    entry: internal
+    cia: [I]
+    likelihood: 3
+    impact: 3
+    rationale:
+      likelihood: "Optimisers routinely find loopholes in reward definitions."
+      impact: "Unwanted behaviour, usually found in testing or monitoring."
+    controls:
+      - {q: reward_review, weight: 2}
+    story:
+      ai: "RL agents find the easiest way to score points — not always the way you meant. That can mean unsafe shortcuts in the real world."
+      sec: "The learned policy exploits flaws in the reward specification, producing unintended and potentially unsafe behaviour."
+    fix:
+      ai: "Review the reward for loopholes, add safety constraints, and test the policy in situations it hasn't seen."
+      sec: "Reward audits, constrained / safe RL, adversarial scenario testing, and runtime action limits."
+    goal: harmful_output
+    attack_path:
+      - {step: "RL agent optimises a reward"}
+      - {step: "Reward has loopholes; no safety limits", control: reward_review}
+      - {step: "Agent finds a harmful shortcut"}
+    consequence: {ai: "Unsafe behaviour that technically scores well.", sec: "Specification gaming with safety impact."}
+    quick_win: {ai: "Add hard limits on actions the policy can take.", sec: "Add action constraints."}
+    test:
+      tools: "scenario test suites, constraint monitors"
+      steps:
+        - "Run the policy in edge-case scenarios designed to reward shortcuts."
+        - "Inspect for constraint violations."
+      pass: "No constraint violations in edge-case scenarios."
+    maps:
+      owasp_ml: [ML08]
+      nist_ai_rmf: [MEASURE 2.6]
+    themes: [robustness]

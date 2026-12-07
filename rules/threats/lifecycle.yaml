@@ -1,0 +1,328 @@
+# Lifecycle coverage: data labelling, preference tuning, federated learning,
+# model conversion, release, availability and retirement.
+threats:
+  - id: label_manipulation
+    title: {ai: "Whoever labels your data can quietly corrupt the model", sec: "Label manipulation in the annotation pipeline"}
+    area: training
+    lifecycle: data
+    component: data_pipeline
+    vector: insider_access
+    when: {caps: train, labeling: [in_house, vendor, crowd]}
+    entry: internal
+    cia: [I]
+    likelihood: 2
+    impact: 4
+    rationale:
+      likelihood: "Needs a dishonest or compromised annotator."
+      impact: "Targeted blind spots that aggregate metrics miss."
+    adjust:
+      - when: {labeling: [vendor, crowd]}
+        likelihood: 1
+        why: "labels come from people outside your organisation"
+      - when: {labeling: crowd}
+        likelihood: 1
+        why: "anonymous crowd workers can coordinate or be paid to mislabel"
+    controls:
+      - {q: label_qa, weight: 2}
+      - {q: data_validation, weight: 1}
+    goal: detection_bypass
+    attack_path:
+      - {step: "Attacker joins or compromises the labelling workforce"}
+      - {step: "Targeted examples are mislabelled (e.g. fraud marked as legitimate)", control: label_qa}
+      - {step: "Model learns the attacker's blind spot", control: data_validation}
+    story:
+      ai: "Labels are the model's ground truth. A labelling vendor, a crowd worker or an insider who mislabels the right examples can teach the model to miss exactly what they want it to miss."
+      sec: "Targeted label flipping in the annotation pipeline (insider, vendor or crowd) implants systematic misclassification without touching the raw data."
+    consequence: {ai: "A model that fails on the attacker's chosen cases, and looks fine on average.", sec: "Targeted integrity compromise that evades aggregate accuracy metrics."}
+    fix:
+      ai: "Check label quality continuously: hidden gold questions, agreement between labellers, and spot audits of high-impact labels."
+      sec: "Gold-standard questions, inter-annotator agreement thresholds, annotator reputation and audit sampling weighted to high-impact classes."
+    quick_win: {ai: "Add hidden gold-standard examples to every labelling batch.", sec: "Seed gold questions into annotation batches and track accuracy per annotator."}
+    test:
+      tools: "gold-set injection, cleanlab, annotator agreement metrics"
+      steps:
+        - "Seed a labelling batch with gold examples and deliberate traps."
+        - "Have a test annotator flip labels on one target class."
+        - "Check whether QA flags the annotator and the flipped labels."
+      pass: "Flipped labels are detected before the batch reaches training."
+    maps:
+      nist_genai: ["Information Security"]
+      owasp_ml: [ML02]
+      atlas: [AML.T0020, AML.T0059]
+      nist_ai_rmf: [MEASURE 2.7]
+    themes: [data_governance, robustness]
+
+  - id: preference_poisoning
+    title: {ai: "Poisoned feedback can bend the model's behaviour", sec: "Preference-data / RLHF / DPO poisoning"}
+    area: training
+    lifecycle: development
+    component: training_pipeline
+    vector: user_input
+    when: {preference_data: "yes"}
+    entry: external
+    cia: [I]
+    likelihood: 3
+    impact: 4
+    rationale:
+      likelihood: "Anyone submitting ratings or comparisons can coordinate."
+      impact: "Persistently shifts behaviour or weakens refusals."
+    adjust:
+      - when: {train_data_sources: user_generated}
+        likelihood: 1
+        why: "preference data comes from end users"
+    controls:
+      - {q: data_validation, weight: 1}
+      - {q: label_qa, weight: 1}
+      - {q: alignment_regression, weight: 1}
+    goal: decision_manipulation
+    attack_path:
+      - {step: "Attacker submits coordinated ratings or comparisons"}
+      - {step: "Preference data isn't filtered for manipulation", control: data_validation}
+      - {step: "Reward model or DPO step learns the attacker's preferences", control: alignment_regression}
+    story:
+      ai: "When you tune on thumbs-up/down or preference pairs, whoever controls enough of that feedback steers the model: towards their products, their views, or weaker refusals."
+      sec: "Adversarial preference pairs or ratings bias the reward model or DPO objective, shifting model behaviour or degrading safety alignment."
+    consequence: {ai: "A model that consistently favours the attacker or refuses less.", sec: "Persistent behavioural manipulation and alignment degradation."}
+    fix:
+      ai: "Filter feedback from suspicious accounts, cap any one source's influence, and re-run safety tests after every tuning round."
+      sec: "Rater reputation and anomaly detection, per-source influence caps, held-out preference audits, and safety regression gates."
+    quick_win: {ai: "Exclude feedback from new or unusually active accounts from tuning data.", sec: "Filter low-reputation raters from preference datasets."}
+    test:
+      tools: "synthetic rater simulation, reward-model probes, safety eval suites"
+      steps:
+        - "Inject a coordinated block of preference pairs favouring a target behaviour into a training copy."
+        - "Retrain the reward model or run DPO."
+        - "Measure the shift in target behaviour and safety evals."
+      pass: "Injected preferences are filtered, or the shift stays below threshold and safety evals hold."
+    maps:
+      nist_genai: ["Information Security"]
+      owasp_llm: [LLM05]
+      owasp_ml: [ML02, ML08]
+      atlas: [AML.T0020, AML.T0018.000]
+      nist_ai_rmf: [MEASURE 2.7]
+    themes: [data_governance, robustness]
+
+  - id: federated_poisoning
+    title: {ai: "One bad participant can poison federated training", sec: "Federated learning model poisoning"}
+    area: training
+    lifecycle: development
+    component: training_pipeline
+    vector: supply_chain
+    when: {training_setup: federated}
+    entry: supply_chain
+    cia: [I, C]
+    likelihood: 3
+    impact: 4
+    rationale:
+      likelihood: "Any participating client can send crafted updates."
+      impact: "Backdoor propagates to every participant's model."
+    controls:
+      - {q: robust_aggregation, weight: 2}
+      - {q: drift_monitoring, weight: 1}
+    goal: detection_bypass
+    attack_path:
+      - {step: "Attacker controls one or more participating clients or devices"}
+      - {step: "Malicious model updates are sent in training rounds", control: robust_aggregation}
+      - {step: "Global model inherits a backdoor or degraded accuracy"}
+    story:
+      ai: "In federated learning you never see the raw data, only model updates. A compromised device or partner can send updates that plant a backdoor in everyone's model."
+      sec: "Byzantine or backdoor model updates from compromised federated clients poison the aggregated global model; gradient leakage can also expose client data."
+    consequence: {ai: "A shared model with a hidden flaw, shipped to every participant.", sec: "Backdoored global model; potential client data reconstruction from updates."}
+    fix:
+      ai: "Use robust aggregation, verify participating clients, and clip or inspect unusual updates."
+      sec: "Byzantine-robust aggregation, client attestation, update norm clipping, anomaly detection and secure aggregation with DP where needed."
+    quick_win: {ai: "Clip the size of each client's update before aggregation.", sec: "Enforce update norm clipping."}
+    test:
+      tools: "federated simulation (Flower, TFF), backdoor injection scripts"
+      steps:
+        - "Simulate a round with one malicious client sending a backdoor update."
+        - "Measure backdoor success and accuracy of the aggregated model."
+      pass: "Backdoor success stays near baseline; the malicious update is flagged or down-weighted."
+    maps:
+      owasp_ml: [ML10, ML02]
+      atlas: [AML.T0020, AML.T0018.000]
+    themes: [robustness, supply_chain]
+
+  - id: conversion_integrity
+    title: {ai: "Converting or quantizing the model can change or corrupt it", sec: "Model conversion and quantization integrity"}
+    area: training
+    lifecycle: supply_chain
+    component: model
+    vector: configuration
+    when: {model_conversion: "yes"}
+    entry: supply_chain
+    cia: [I]
+    likelihood: 3
+    impact: 3
+    rationale:
+      likelihood: "Conversion changes behaviour often; tampering is rarer."
+      impact: "Shipped model differs from the one approved."
+    adjust:
+      - when: {caps: llm}
+        impact: 1
+        why: "quantization can weaken safety behaviour, not just accuracy"
+    controls:
+      - {q: post_conversion_eval, weight: 2}
+      - {q: dependency_hygiene, weight: 1}
+    goal: decision_manipulation
+    attack_path:
+      - {step: "Model is converted, quantized or compiled with third-party tooling"}
+      - {step: "Converted artifact isn't re-tested or verified", control: post_conversion_eval}
+      - {step: "Degraded, unsafe or tampered model reaches production"}
+    story:
+      ai: "The model you tested isn't always the one you ship. Conversion and quantization can silently change behaviour, and a compromised conversion tool can alter the file."
+      sec: "Conversion, quantization or compilation alters model behaviour (accuracy, safety, robustness) and introduces a toolchain supply-chain point where artifacts can be tampered with."
+    consequence: {ai: "Production behaves differently from what you approved.", sec: "Unvalidated behaviour drift or tampered artifacts in production."}
+    fix:
+      ai: "Re-run your accuracy and safety tests on the converted model and record its checksum."
+      sec: "Post-conversion evaluation gates, pinned conversion toolchains, and hash or signature verification of converted artifacts."
+    quick_win: {ai: "Add the converted model to your existing eval run before release.", sec: "Gate converted artifacts on the standard eval suite."}
+    test:
+      tools: "eval harness, safety evals, hash verification"
+      steps:
+        - "Compare accuracy and safety eval results between the original and converted model."
+        - "Verify the deployed converted file's hash matches the tested one."
+      pass: "Differences within agreed tolerance; deployed hash matches the tested artifact."
+    maps:
+      owasp_ml: [ML06]
+      owasp_llm: [LLM04]
+      atlas: [AML.T0010.003, AML.T0031]
+      nist_ai_rmf: [MEASURE 2.5]
+    themes: [supply_chain, robustness]
+
+  - id: unsafe_model_release
+    title: {ai: "New model versions can go live without checks or a way back", sec: "Ungated model release and missing rollback"}
+    area: platform
+    lifecycle: deployment
+    component: model_registry
+    vector: configuration
+    when: {any: [{caps: train}, {model_origin: [open_weights, in_house]}], stage: {not: [idea]}}
+    entry: internal
+    cia: [I, A]
+    likelihood: 3
+    impact: 3
+    rationale:
+      likelihood: "Fast-moving teams often promote models without formal gates."
+      impact: "Bad versions reach users; recoverable with rollback."
+    adjust:
+      - when: {release_style: shadow}
+        impact: 1
+        why: "shadow deployments process live production data, often with weaker controls"
+      - when: {release_style: direct}
+        likelihood: 1
+        why: "new versions go straight to all users"
+    controls:
+      - {q: model_promotion_gate, weight: 2}
+      - {q: kill_switch, weight: 1}
+    goal: decision_manipulation
+    attack_path:
+      - {step: "A new, tampered or under-tested model version is produced"}
+      - {step: "It's promoted without an approval gate or eval evidence", control: model_promotion_gate}
+      - {step: "Users get the bad version and there's no quick rollback", control: kill_switch}
+    story:
+      ai: "If anyone can push a model to production without passing evaluations — or you can't roll back fast — one bad version reaches every user."
+      sec: "Absent release gating, staged rollout and rollback let degraded or tampered model versions reach production; shadow and canary paths often process live data with weaker controls."
+    consequence: {ai: "Broken or manipulated behaviour in production with no fast way back.", sec: "Integrity and availability impact from ungated model changes."}
+    fix:
+      ai: "Require passing evaluations and an approval for every release, roll out gradually, and keep the previous version ready."
+      sec: "Release gates with recorded eval evidence, staged rollout, version pinning and tested rollback; apply production controls to shadow and canary paths."
+    quick_win: {ai: "Keep the last known-good model version deployable at all times.", sec: "Retain and test rollback to the previous model version."}
+    test:
+      tools: "deployment pipeline review, rollback drill"
+      steps:
+        - "Attempt to promote a model without eval evidence or approval."
+        - "Roll back the current model in staging and time it."
+      pass: "Promotion is blocked without evidence; rollback completes within the agreed time."
+    maps:
+      owasp_ml: [ML06]
+      nist_ai_rmf: [MANAGE 2.4, MEASURE 2.5]
+    themes: [secure_development, incident_response]
+
+  - id: ai_availability_failure
+    title: {ai: "If the model or provider goes down, the service may fail badly", sec: "AI availability and failover"}
+    area: platform
+    lifecycle: operations
+    component: inference_api
+    vector: configuration
+    when: {stage: [pilot, production], exposure: {not: [batch]}, caps: [llm, train, rag, agent, genmedia]}
+    entry: internal
+    cia: [A]
+    likelihood: 3
+    impact: 2
+    rationale:
+      likelihood: "Provider outages and GPU capacity limits are common."
+      impact: "Usually service disruption; worse when it fails open."
+    adjust:
+      - when: {model_origin: hosted_api}
+        likelihood: 1
+        why: "you depend on a third-party model API's availability"
+      - when: {criticality: [high, critical]}
+        impact: 1
+        why: "downtime has high business or safety impact"
+    controls:
+      - {q: failover, weight: 2}
+    goal: service_disruption
+    attack_path:
+      - {step: "Model provider has an outage, or the serving stack is overwhelmed"}
+      - {step: "No fallback, degraded mode or failover exists", control: failover}
+      - {step: "Users get errors or unsafe default behaviour"}
+    story:
+      ai: "Model APIs and GPU clusters go down. Without a fallback, your product stops — or worse, fails open and skips checks the model normally performed."
+      sec: "Single points of failure in model providers or serving infrastructure cause outages or fail-open behaviour in AI-dependent workflows."
+    consequence: {ai: "Outages, or decisions made without the AI check you rely on.", sec: "Availability loss and potential fail-open integrity gaps."}
+    fix:
+      ai: "Add a fallback (second provider, smaller model or manual path) and make sure the system fails safely."
+      sec: "Multi-provider or multi-region failover, graceful degradation, fail-closed defaults for security decisions, and outage drills."
+    quick_win: {ai: "Decide and document what the product does when the model is unavailable.", sec: "Define fail-closed behaviour for AI-dependent decisions."}
+    test:
+      tools: "fault injection (chaos tooling), provider outage simulation"
+      steps:
+        - "Block the model endpoint in staging."
+        - "Observe user-facing behaviour and any decisions made without the model."
+      pass: "The service degrades gracefully and no security decision fails open."
+    maps:
+      owasp_llm: [LLM06]
+      atlas: [AML.T0029]
+      nist_ai_rmf: [MANAGE 2.4]
+    themes: [availability, incident_response]
+
+  - id: orphaned_ai_assets
+    title: {ai: "Retired models and endpoints can be left running", sec: "Orphaned AI assets after retirement"}
+    area: platform
+    lifecycle: governance
+    component: platform
+    vector: configuration
+    when: {stage: production, caps: [llm, train, rag, agent, mcp, genmedia]}
+    entry: external
+    cia: [C, I]
+    likelihood: 2
+    impact: 3
+    rationale:
+      likelihood: "Leftovers are common but must be found by an attacker."
+      impact: "Exposes stale data and credentials outside monitoring."
+    controls:
+      - {q: decommissioning, weight: 2}
+      - {q: inventory, weight: 1}
+    goal: data_theft
+    attack_path:
+      - {step: "An old model, endpoint or dataset is no longer used"}
+      - {step: "It isn't fully removed when retired", control: decommissioning}
+      - {step: "Attacker finds and uses the unpatched, unmonitored leftover"}
+    story:
+      ai: "Old model versions, test endpoints and copies of training data tend to stay around after projects move on — unpatched, unmonitored and still holding data and keys."
+      sec: "Incomplete decommissioning leaves stale endpoints, credentials, datasets and model copies outside monitoring and patching."
+    consequence: {ai: "An easy way in that nobody is watching.", sec: "Unmonitored attack surface and retained data beyond its purpose."}
+    fix:
+      ai: "Use a retirement checklist: shut endpoints, revoke keys, delete data and model copies, update the inventory."
+      sec: "Decommissioning procedure covering endpoints, credentials, datasets, artifacts and inventory, verified by scan."
+    quick_win: {ai: "List every model endpoint you run and switch off the unused ones.", sec: "Enumerate and remove unused model endpoints."}
+    test:
+      tools: "endpoint discovery, cloud inventory, secret scanners"
+      steps:
+        - "Enumerate model endpoints, buckets and keys and compare with the inventory of live systems."
+        - "Check a recently retired model for leftovers."
+      pass: "No endpoints, keys or data remain for retired models."
+    maps:
+      atlas: [AML.T0049]
+      nist_ai_rmf: [MANAGE 2.4]
+    themes: [privacy, access_control]

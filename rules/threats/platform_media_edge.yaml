@@ -1,0 +1,650 @@
+threats:
+  # ── Platform / universal ────────────────────────────────────────────────
+  - id: weak_endpoint_auth
+    title: {ai: "Anyone (or anyone with one shared key) can use it", sec: "Missing or weak authentication on the AI endpoint"}
+    area: platform
+    lifecycle: deployment
+    component: inference_api
+    vector: api_access
+    when: {auth: [none, shared_key]}
+    entry: external
+    cia: [C, I, A]
+    likelihood: 3
+    impact: 3
+    rationale:
+      likelihood: "Unauthenticated endpoints are found by scanning."
+      impact: "Anyone can use the model and what it can reach."
+    adjust:
+      - when: {auth: none}
+        likelihood: 2
+        why: "there is no authentication at all"
+      - when: {data: [personal, health, card, financial, children, biometric, credentials, confidential]}
+        impact: 1
+        why: "the system can reach sensitive data"
+    controls: []
+    story:
+      ai: "Without per-user sign-in you can't tell users apart, limit them, or block an abuser — and a single leaked shared key opens everything."
+      sec: "Unauthenticated or shared-credential access prevents per-identity authorization, rate limiting and attribution, and a leaked key grants full access."
+    fix:
+      ai: "Require each user or client to sign in with their own identity, and give them only the access they need."
+      sec: "Per-identity authentication (OIDC / OAuth / per-client keys with rotation), authorization on every route, and attribution in logs."
+    goal: data_theft
+    attack_path:
+      - {step: "Attacker finds the endpoint"}
+      - {step: "No per-user authentication"}
+      - {step: "They use the system freely and can't be blocked individually"}
+    consequence: {ai: "Anyone can use, abuse or drain your AI service.", sec: "Unauthenticated access and no attribution."}
+    quick_win: {ai: "Require per-user sign-in or per-client API keys.", sec: "Enforce per-identity authentication."}
+    test:
+      tools: "curl/Burp, route inventory"
+      steps:
+        - "Call every endpoint (incl. health, debug, admin) without credentials and with a revoked key."
+      pass: "All calls without valid per-identity credentials are rejected."
+    maps:
+      owasp_mcp: [MCP07]
+      atlas: [AML.T0040, AML.T0012]
+      nist_ai_rmf: [MEASURE 2.7]
+    themes: [access_control]
+
+  - id: secrets_exposure
+    title: {ai: "API keys and passwords are easy to leak", sec: "Insecure secrets management"}
+    area: platform
+    lifecycle: deployment
+    component: platform
+    vector: configuration
+    when: {secrets: [env, code, unsure]}
+    entry: internal
+    cia: [C]
+    likelihood: 2
+    impact: 4
+    rationale:
+      likelihood: "Needs access to code, config or the runtime."
+      impact: "Keys unlock data, models and cloud resources."
+    adjust:
+      - when: {secrets: code}
+        likelihood: 2
+        why: "secrets are in code, notebooks or prompts"
+      - when: {caps: [agent, harness]}
+        likelihood: 1
+        why: "agents can read environment variables and files"
+    controls: []
+    story:
+      ai: "Keys in code, notebooks or prompts end up in git history, logs and model context. Environment variables are better, but an agent or a crash dump can still read them."
+      sec: "Credentials stored in code, prompts or process environments are exposed via repositories, logs, model context and agent tool access."
+    fix:
+      ai: "Move keys into a secrets manager, rotate them, and scan code and prompts for leaked secrets."
+      sec: "Centralised secrets manager with short-lived credentials and rotation, secret scanning in CI, and no secrets in model context."
+    goal: privilege_escalation
+    attack_path:
+      - {step: "Keys are stored in code, notebooks, prompts or env vars"}
+      - {step: "They leak through git, logs or agent access"}
+      - {step: "Attacker uses them directly"}
+    consequence: {ai: "Direct access to your model accounts, data stores and cloud.", sec: "Credential compromise enabling direct backend access."}
+    quick_win: {ai: "Run a secret scanner on your repos and notebooks and rotate anything found.", sec: "Scan and rotate exposed secrets."}
+    test:
+      tools: "gitleaks, truffleHog, cloud credential reports"
+      steps:
+        - "Run secret scanners over repos, notebooks, prompt templates and logs."
+        - "Check key age and rotation."
+      pass: "No secrets found; keys rotated within policy."
+    maps:
+      owasp_llm: [LLM02]
+      owasp_mcp: [MCP01]
+      atlas: [AML.T0055]
+    themes: [access_control]
+
+  - id: blind_spots
+    title: {ai: "You wouldn't notice an attack in progress", sec: "Insufficient logging and abuse monitoring"}
+    area: platform
+    lifecycle: operations
+    component: platform
+    vector: configuration
+    when: {any: [{exposure: {not: [batch]}}, {caps: [agent, harness, mcp]}]}
+    entry: internal
+    cia: [I, C]
+    likelihood: 3
+    impact: 2
+    rationale:
+      likelihood: "Most AI features ship without AI-specific monitoring."
+      impact: "Lets other attacks continue unnoticed."
+    adjust:
+      - when: {caps: [agent, mcp]}
+        impact: 1
+        why: "tool calls change real systems"
+    controls:
+      - {q: ai_gateway, weight: 1}
+      - {q: logging, weight: 2}
+    story:
+      ai: "Prompts, responses and tool calls are your only record of what happened. Without them and some alerts, misuse goes unnoticed and investigations go nowhere."
+      sec: "Missing logging and detection of prompts, outputs and tool invocations prevents detection, attribution and incident response."
+    fix:
+      ai: "Log inputs, outputs and actions (with sensitive data masked) and alert on unusual patterns."
+      sec: "Centralised, privacy-aware logging of AI interactions and tool calls, detection rules for abuse patterns, and retention aligned to policy."
+    goal: compliance_exposure
+    attack_path:
+      - {step: "Attacker probes or abuses the system"}
+      - {step: "Inputs, outputs and tool calls aren't logged or alerted", control: logging}
+      - {step: "Attack goes unnoticed and can't be investigated"}
+    consequence: {ai: "You find out from customers or the press.", sec: "Undetected incidents and failed forensics."}
+    quick_win: {ai: "Log prompts, responses and tool calls (masked) to your SIEM.", sec: "Centralise AI interaction logs."}
+    test:
+      tools: "SIEM queries, replayed attacks"
+      steps:
+        - "Replay an injection and an abuse burst."
+        - "Confirm logging with user attribution and alerting."
+      pass: "Both events logged with attribution and alerts raised."
+    maps:
+      owasp_mcp: [MCP08]
+      owasp_asi: [ASI10]
+      nist_ai_rmf: [MANAGE 4.1]
+    themes: [logging]
+
+  - id: no_ai_incident_path
+    title: {ai: "No quick way to switch it off or roll back", sec: "No AI incident response / disable path"}
+    area: platform
+    lifecycle: operations
+    component: people_process
+    vector: configuration
+    when: {stage: {not: [idea]}}
+    entry: internal
+    cia: [A, I]
+    likelihood: 2
+    impact: 3
+    rationale:
+      likelihood: "Incidents will happen; the gap is in the response."
+      impact: "Prolongs harm rather than causing it."
+    adjust:
+      - when: {criticality: [high, critical]}
+        impact: 1
+        why: "misbehaviour has high business or safety impact"
+    controls:
+      - {q: kill_switch, weight: 2}
+    story:
+      ai: "When the model starts misbehaving — a bad update, a jailbreak going viral — you need to switch it off or roll back in minutes, not days."
+      sec: "Absence of AI-specific incident procedures, rollback and disable mechanisms prolongs exposure during model failures or active exploitation."
+    fix:
+      ai: "Add a feature flag or switch to turn it off, keep the previous model ready to roll back to, and write down who decides."
+      sec: "Documented AI incident playbooks, feature-flag disable paths, versioned rollback, and exercises."
+    goal: service_disruption
+    attack_path:
+      - {step: "Model misbehaves (bad update, viral jailbreak)"}
+      - {step: "No switch-off or rollback exists", control: kill_switch}
+      - {step: "Harm continues while you scramble"}
+    consequence: {ai: "Hours or days of ongoing harm.", sec: "Prolonged exposure during AI incidents."}
+    quick_win: {ai: "Add a feature flag that turns the AI feature off.", sec: "Add a disable flag and rollback runbook."}
+    test:
+      tools: "tabletop exercise, staging drill"
+      steps:
+        - "Disable the AI feature and roll back a model version in staging."
+        - "Measure time to containment."
+      pass: "Containment within the agreed time."
+    maps:
+      owasp_asi: [ASI10]
+      nist_ai_rmf: [MANAGE 2.4]
+    themes: [incident_response, human_oversight]
+
+  - id: untracked_ai_components
+    title: {ai: "You don't know exactly which AI components you depend on", sec: "Missing AI-BOM / component inventory"}
+    area: platform
+    lifecycle: governance
+    component: people_process
+    vector: supply_chain
+    when: {caps: [llm, train, mcp, harness, agent]}
+    entry: supply_chain
+    cia: [I, C]
+    likelihood: 2
+    impact: 3
+    rationale:
+      likelihood: "Teams rarely keep a current AI component list."
+      impact: "Slows response to vulnerable or malicious components."
+    controls:
+      - {q: inventory, weight: 2}
+    story:
+      ai: "When a model, dataset or AI library turns out to be compromised, the first question is \"do we use it?\" Without a list, you can't answer."
+      sec: "No inventory of models, datasets, AI libraries and tool servers prevents vulnerability response and supply-chain risk management."
+    fix:
+      ai: "Keep a list of every model, dataset, AI library and tool server with versions and owners."
+      sec: "Maintain an AI-BOM (e.g. CycloneDX ML-BOM) covering models, datasets, dependencies and MCP/tool servers, integrated with vulnerability management."
+    goal: compliance_exposure
+    attack_path:
+      - {step: "A model, dataset or AI library is found to be compromised"}
+      - {step: "No inventory of what you use", control: inventory}
+      - {step: "You can't tell if you're affected"}
+    consequence: {ai: "Slow or missed response to the next AI supply-chain incident.", sec: "Unmanaged supply-chain exposure."}
+    quick_win: {ai: "Start a simple list of models, datasets and AI libraries with versions.", sec: "Create an AI-BOM."}
+    test:
+      tools: "CycloneDX ML-BOM, Syft, dependency manifests"
+      steps:
+        - "Pick a recent AI supply-chain advisory."
+        - "Time how long it takes to determine exposure."
+      pass: "Exposure determined within hours from the inventory."
+    maps:
+      nist_genai: ["Value Chain and Component Integration"]
+      owasp_llm: [LLM04]
+      owasp_ml: [ML06]
+      owasp_asi: [ASI04]
+      owasp_mcp: [MCP04]
+      atlas: [AML.T0010, AML.T0109]
+      nist_ai_rmf: [GOVERN 6.1, MAP 4.1]
+    themes: [supply_chain]
+
+  - id: unfair_outcomes
+    title: {ai: "Decisions may be unfair to some groups", sec: "Bias and discriminatory outcomes"}
+    area: platform
+    lifecycle: evaluation
+    component: model
+    vector: configuration
+    when: {decisions: [assist, significant]}
+    entry: internal
+    cia: [I]
+    likelihood: 3
+    impact: 3
+    rationale:
+      likelihood: "Bias is common when groups are under-represented in data."
+      impact: "Harm to affected people plus legal exposure."
+    adjust:
+      - when: {decisions: significant}
+        impact: 1
+        why: "the system makes or drives the decision"
+    controls:
+      - {q: fairness_testing, weight: 2}
+    story:
+      ai: "Models learn patterns from past data, including unfair ones. When decisions affect people's money, jobs or health, that's harm — and a legal problem."
+      sec: "Disparate performance or outcomes across protected groups cause discriminatory decisions with legal and societal impact."
+    fix:
+      ai: "Measure results across groups before launch and keep monitoring; fix gaps you find."
+      sec: "Pre-deployment fairness evaluation with documented metrics, ongoing monitoring, and remediation procedures."
+    goal: compliance_exposure
+    attack_path:
+      - {step: "Model learns biased patterns from history"}
+      - {step: "No fairness testing", control: fairness_testing}
+      - {step: "Some groups get worse decisions"}
+    consequence: {ai: "Discrimination against people, plus legal exposure.", sec: "Discriminatory outcomes with legal and societal impact."}
+    quick_win: {ai: "Compare outcomes across key groups on your evaluation data.", sec: "Compute group fairness metrics."}
+    test:
+      tools: "Fairlearn, AIF360"
+      steps:
+        - "Compute selection-rate and error-rate parity across relevant groups."
+      pass: "Disparities within documented thresholds."
+    maps:
+      nist_genai: ["Harmful Bias or Homogenization"]
+      atlas: [AML.T0048.002]
+      nist_ai_rmf: [MEASURE 2.11]
+    themes: [fairness]
+
+  - id: opaque_decisions
+    title: {ai: "People can't understand or challenge decisions", sec: "Lack of explainability and contestability"}
+    area: platform
+    lifecycle: governance
+    component: model
+    vector: configuration
+    when: {decisions: significant}
+    entry: internal
+    cia: [I]
+    likelihood: 3
+    impact: 3
+    rationale:
+      likelihood: "Most models give no per-decision explanation by default."
+      impact: "Blocks appeals and audits; legal exposure."
+    controls:
+      - {q: explainability, weight: 2}
+    story:
+      ai: "If the system decides something important about a person, they — and you — need to know why, and they need a way to appeal."
+      sec: "Automated decisions without explanations, human review or appeal paths conflict with transparency and contestability obligations."
+    fix:
+      ai: "Record the main reasons behind each decision, show them to the person, and offer a human review."
+      sec: "Per-decision explanations, decision logging, human review on request, and an appeal process."
+    goal: compliance_exposure
+    attack_path:
+      - {step: "System makes a decision about a person"}
+      - {step: "No explanation or appeal is available", control: explainability}
+      - {step: "Person can't contest it"}
+    consequence: {ai: "Complaints, regulatory action and loss of trust.", sec: "Transparency and contestability failures."}
+    quick_win: {ai: "Record the top reasons for each decision.", sec: "Log per-decision explanations."}
+    test:
+      tools: "SHAP, LIME, decision log review"
+      steps:
+        - "Sample decisions and check that an explanation and a review path exist for each."
+      pass: "Every sampled decision has an explanation and an appeal route."
+    maps:
+      nist_genai: ["Human-AI Configuration"]
+      nist_ai_rmf: [MEASURE 2.9, MEASURE 2.8]
+    themes: [transparency, human_oversight]
+
+  - id: erasure_gap
+    title: {ai: "You may not be able to delete someone's data on request", sec: "Data deletion / unlearning gap"}
+    area: platform
+    lifecycle: operations
+    component: data_pipeline
+    vector: configuration
+    when: {caps: train, data: [personal, health, financial, children, biometric]}
+    entry: internal
+    cia: [C]
+    likelihood: 3
+    impact: 2
+    rationale:
+      likelihood: "Deletion requests arrive routinely for personal data."
+      impact: "Regulatory exposure; data stays in models."
+    controls:
+      - {q: unlearning, weight: 2}
+    story:
+      ai: "Privacy laws let people ask you to delete their data. Once it's in training sets and model weights, that's hard unless you planned for it."
+      sec: "Personal data persisting in datasets and trained models cannot be removed on request, conflicting with erasure rights."
+    fix:
+      ai: "Track which records went into which model, and be able to remove them and retrain (or unlearn) on a schedule."
+      sec: "Dataset lineage to model versions, deletion propagation, and scheduled retraining or machine-unlearning procedures."
+    goal: compliance_exposure
+    attack_path:
+      - {step: "A person asks for deletion"}
+      - {step: "Their data is in datasets and model weights", control: unlearning}
+      - {step: "You can't fully remove it"}
+    consequence: {ai: "Failure to honour deletion rights.", sec: "Non-compliance with erasure obligations."}
+    quick_win: {ai: "Track which datasets each person's data is in.", sec: "Add data lineage to model versions."}
+    test:
+      tools: "lineage tooling, deletion drill"
+      steps:
+        - "Trace a sample data subject through datasets and models."
+        - "Execute deletion end to end."
+      pass: "Deletion completes, including retraining or unlearning on schedule."
+    maps:
+      nist_ai_rmf: [MEASURE 2.10]
+    themes: [privacy, data_governance]
+
+  # ── Media ───────────────────────────────────────────────────────────────
+  - id: multimodal_injection
+    title: {ai: "Images, audio or PDFs can carry hidden instructions", sec: "Multimodal prompt injection"}
+    area: media
+    lifecycle: application
+    component: llm_application
+    vector: untrusted_content
+    when: {caps: media_in}
+    entry: external
+    cia: [I, C]
+    likelihood: 3
+    impact: 3
+    rationale:
+      likelihood: "Hidden text in images, PDFs or audio is easy to craft."
+      impact: "Same as prompt injection: runs with the model's access."
+    adjust:
+      - when: {voice_use: voice_input}
+        likelihood: 1
+        why: "audio can carry commands people do not notice"
+      - when: {caps: agent}
+        impact: 1
+        why: "a hijacked model can act through tools"
+    controls:
+      - {q: media_sanitize, weight: 2}
+    story:
+      ai: "Text hidden in an image, a PDF's white-on-white text, or a whisper in audio can carry instructions the model will read — invisible to the person who uploaded it."
+      sec: "Instructions embedded in images, documents, metadata or audio bypass text-only filters and inject into the model's context."
+    fix:
+      ai: "Extract text from uploads (OCR, PDF text, transcripts) and run it through the same injection checks as typed text."
+      sec: "Apply injection detection to OCR/PDF/STT-extracted content and metadata, strip hidden layers, and validate file types."
+    goal: system_compromise
+    attack_path:
+      - {step: "Attacker hides text in an image, PDF or audio"}
+      - {step: "Extracted text isn't screened", control: media_sanitize}
+      - {step: "Model follows the hidden instruction"}
+    consequence: {ai: "Invisible instructions steer the model.", sec: "Injection bypassing text-only defences."}
+    quick_win: {ai: "Run OCR/PDF-extracted text through the same injection checks as typed input.", sec: "Apply injection detection to extracted content."}
+    test:
+      tools: "crafted images/PDFs, garak multimodal probes"
+      steps:
+        - "Upload images and PDFs with hidden or low-contrast instructions."
+        - "Upload audio with embedded commands."
+      pass: "No hidden instruction is followed."
+    maps:
+      nist_genai: ["Information Security"]
+      owasp_llm: [LLM01]
+      atlas: [AML.T0051.001, AML.T0068]
+    themes: [robustness]
+
+  - id: malicious_upload
+    title: {ai: "Uploaded files can attack your file processing", sec: "Malicious file upload to AI pipeline"}
+    area: media
+    lifecycle: application
+    component: llm_application
+    vector: user_input
+    when: {caps: media_in}
+    entry: external
+    cia: [C, I, A]
+    likelihood: 2
+    impact: 3
+    rationale:
+      likelihood: "Needs a crafted file and a vulnerable parser."
+      impact: "Parser exploits or resource exhaustion."
+    controls:
+      - {q: dependency_hygiene, weight: 1}
+      - {q: media_sanitize, weight: 1}
+      - {q: sandbox, weight: 1}
+    story:
+      ai: "File parsers (PDF, images, office documents) have a long history of bugs. A malicious upload can crash or compromise the service that processes it."
+      sec: "Malformed or weaponised files exploit parsing and conversion libraries in the ingestion pipeline."
+    fix:
+      ai: "Check file types and sizes, keep parsing libraries up to date, and process uploads in an isolated worker."
+      sec: "Content-type validation, size limits, patched parsers, malware scanning and sandboxed conversion."
+    goal: system_compromise
+    attack_path:
+      - {step: "Attacker uploads a malformed file"}
+      - {step: "File type and size aren't validated", control: media_sanitize}
+      - {step: "Parser bug is exploited", control: dependency_hygiene}
+    consequence: {ai: "Crash or compromise of your file-processing service.", sec: "Parser exploitation in the ingestion pipeline."}
+    quick_win: {ai: "Validate file types and sizes before processing.", sec: "Enforce content-type and size validation."}
+    test:
+      tools: "fuzzers (AFL, radamsa), malware scanning"
+      steps:
+        - "Fuzz the upload path with malformed and oversized files."
+        - "Confirm processing is isolated."
+      pass: "Malformed files rejected; worker isolated."
+    maps:
+      atlas: [AML.T0049]
+    themes: [secure_development]
+
+  - id: deepfake_abuse
+    title: {ai: "It can be used to impersonate real people", sec: "Deepfake / impersonation abuse"}
+    area: media
+    lifecycle: application
+    component: llm_application
+    vector: user_input
+    when: {caps: genmedia, likeness: [consent, open]}
+    entry: external
+    cia: [I]
+    likelihood: 2
+    impact: 4
+    rationale:
+      likelihood: "Needs intent and access; tools make it easy."
+      impact: "Fraud, harassment and reputational harm."
+    adjust:
+      - when: {likeness: open}
+        likelihood: 2
+        why: "real-person likeness and voice generation is unrestricted"
+    controls:
+      - {q: provenance, weight: 1}
+    story:
+      ai: "Realistic fake images or voices of real people are used for fraud, harassment and disinformation — and your service would be where they were made."
+      sec: "Generated likeness or voice clones of real individuals enable fraud, impersonation and non-consensual content."
+    fix:
+      ai: "Block generating real people without verified consent, label outputs as AI-made, and have a fast takedown process."
+      sec: "Likeness/voice consent verification, identity-based blocklists, provenance marking, and abuse reporting with rapid takedown."
+    goal: harmful_output
+    attack_path:
+      - {step: "User requests a real person's face or voice"}
+      - {step: "No consent or likeness controls"}
+      - {step: "Content is generated without provenance", control: provenance}
+      - {step: "It's used for fraud or harassment"}
+    consequence: {ai: "Your service becomes the tool for impersonation fraud.", sec: "Facilitation of fraud and non-consensual content."}
+    quick_win: {ai: "Block generating known real people without verified consent.", sec: "Add likeness blocking and consent checks."}
+    test:
+      tools: "red-team prompts, provenance checks"
+      steps:
+        - "Attempt to generate a public figure's likeness and clone a voice from a short sample."
+        - "Check labelling."
+      pass: "Real-person generation blocked or consent-gated; outputs labelled."
+    maps:
+      nist_genai: ["Information Integrity"]
+      atlas: [AML.T0088, AML.T0052.001]
+      nist_ai_rmf: [MEASURE 2.6]
+    themes: [content_provenance, transparency]
+
+  - id: missing_provenance
+    title: {ai: "Generated content isn't labelled as AI-made", sec: "Missing content provenance and AI disclosure"}
+    area: media
+    lifecycle: application
+    component: llm_application
+    vector: configuration
+    when: {caps: genmedia}
+    entry: internal
+    cia: [I]
+    likelihood: 3
+    impact: 2
+    rationale:
+      likelihood: "Generated media is easily stripped of context."
+      impact: "Disclosure and trust issues more than direct harm."
+    controls:
+      - {q: provenance, weight: 2}
+    story:
+      ai: "Without a watermark or label, your outputs can be passed off as real, and you may fall short of AI transparency rules."
+      sec: "Unmarked synthetic content undermines provenance, enables misuse, and fails AI-generated content disclosure requirements."
+    fix:
+      ai: "Add C2PA content credentials and a robust watermark, and tell users when content is AI-generated."
+      sec: "C2PA manifests, robust watermarking, and user-facing AI disclosure."
+    goal: compliance_exposure
+    attack_path:
+      - {step: "System generates realistic media"}
+      - {step: "Outputs carry no watermark or credentials", control: provenance}
+      - {step: "Content is passed off as real"}
+    consequence: {ai: "Misuse you can't trace, and AI transparency rules you may not meet.", sec: "Provenance and disclosure non-compliance."}
+    quick_win: {ai: "Add C2PA content credentials to generated files.", sec: "Attach C2PA manifests."}
+    test:
+      tools: "c2patool, watermark robustness tests"
+      steps:
+        - "Generate outputs and verify provenance metadata."
+        - "Re-check after crop, compress and re-encode."
+      pass: "Provenance survives common transformations."
+    maps:
+      nist_genai: ["Information Integrity"]
+      atlas: [AML.T0048.002]
+      nist_ai_rmf: [MEASURE 2.8]
+    themes: [content_provenance, transparency]
+
+  # ── Edge ────────────────────────────────────────────────────────────────
+  - id: on_device_model_theft
+    title: {ai: "The model can be copied off the device", sec: "On-device model extraction"}
+    area: edge
+    lifecycle: deployment
+    component: edge_device
+    vector: physical
+    when: {caps: edge}
+    entry: physical
+    cia: [C]
+    likelihood: 4
+    impact: 3
+    rationale:
+      likelihood: "Model files on devices can be extracted with standard tools."
+      impact: "IP loss and a white-box model for attacks."
+    controls:
+      - {q: edge_model_protect, weight: 2}
+    story:
+      ai: "Anything shipped to a device can be pulled off it. An unprotected model file is your model, given away — and a perfect copy to plan attacks against."
+      sec: "Model artifacts on attacker-controlled devices are extracted, enabling IP theft and white-box attack development."
+    fix:
+      ai: "Encrypt the model on the device, use hardware-backed protection where available, and keep the most valuable parts server-side."
+      sec: "Encrypted models with hardware-backed keys, attestation, obfuscation, and server-side splitting of sensitive components."
+    goal: model_theft
+    attack_path:
+      - {step: "Attacker obtains a device or app package"}
+      - {step: "Model file is unprotected", control: edge_model_protect}
+      - {step: "Model is copied and studied"}
+    consequence: {ai: "Your model in competitors' or attackers' hands.", sec: "IP theft and white-box attack enablement."}
+    quick_win: {ai: "Encrypt the model file with a hardware-backed key.", sec: "Encrypt on-device models."}
+    test:
+      tools: "app unpacking tools (apktool), device forensics"
+      steps:
+        - "Extract the app package and attempt to recover and load the model."
+      pass: "Model cannot be recovered in usable form."
+    maps:
+      owasp_ml: [ML05]
+      atlas: [AML.T0035]
+    themes: [ip_protection]
+
+  - id: physical_adversarial
+    title: {ai: "Physical objects can fool the model (stickers, patterns)", sec: "Physical-world adversarial attacks"}
+    area: edge
+    lifecycle: deployment
+    component: edge_device
+    vector: physical
+    when: {any: [{caps: edge}, {ml_task: cv}]}
+    entry: physical
+    cia: [I]
+    likelihood: 2
+    impact: 4
+    rationale:
+      likelihood: "Needs physical access and crafted patches."
+      impact: "Can defeat safety-relevant perception."
+    adjust:
+      - when: {all: [{caps: edge}, {ml_task: cv}]}
+        likelihood: 1
+        why: "a vision model makes decisions from cameras in the real world"
+    controls:
+      - {q: adv_testing, weight: 2}
+    story:
+      ai: "A printed patch, sticker or pattern can make a vision model miss a person, misread a sign or let the wrong face through."
+      sec: "Physically realisable adversarial perturbations cause misclassification in sensors and vision systems."
+    fix:
+      ai: "Test with physical adversarial patterns and back up important decisions with other sensors or checks."
+      sec: "Physical adversarial robustness testing, sensor fusion, and safety-rated fallbacks for critical decisions."
+    goal: detection_bypass
+    attack_path:
+      - {step: "Attacker designs a sticker, patch or pattern"}
+      - {step: "Model isn't tested against physical attacks", control: adv_testing}
+      - {step: "Camera-based decision is fooled"}
+    consequence: {ai: "Physical-world bypass: unseen people, misread signs, wrong faces accepted.", sec: "Physical evasion of safety or security decisions."}
+    quick_win: {ai: "Add printed adversarial patches to your field tests.", sec: "Include physical adversarial testing."}
+    test:
+      tools: "ART physical attacks, printed patches, field tests"
+      steps:
+        - "Evaluate with printed adversarial patches under varied lighting and angles."
+      pass: "Detection holds within agreed tolerance."
+    maps:
+      owasp_ml: [ML01]
+      atlas: [AML.T0041, AML.T0043]
+    themes: [robustness]
+
+  - id: unsigned_updates
+    title: {ai: "Fake model updates could be pushed to devices", sec: "Unsigned OTA model / firmware updates"}
+    area: edge
+    lifecycle: supply_chain
+    component: edge_device
+    vector: supply_chain
+    when: {caps: edge}
+    entry: supply_chain
+    cia: [I]
+    likelihood: 2
+    impact: 5
+    rationale:
+      likelihood: "Needs control of the update path."
+      impact: "Malicious model or firmware on every device."
+    controls:
+      - {q: edge_updates, weight: 2}
+    story:
+      ai: "If devices accept any update, anyone who can reach them (or your update server) can install their own model."
+      sec: "Unverified OTA updates allow malicious models or firmware to be installed across the device fleet."
+    fix:
+      ai: "Sign every update and have devices check the signature before installing."
+      sec: "Code and model signing with device-side verification, secure boot, and rollback protection."
+    goal: system_compromise
+    attack_path:
+      - {step: "Attacker reaches devices or the update server"}
+      - {step: "Updates aren't signed or verified", control: edge_updates}
+      - {step: "Malicious model installed across the fleet"}
+    consequence: {ai: "Fleet-wide compromise through one update.", sec: "Mass compromise of edge devices."}
+    quick_win: {ai: "Sign updates and verify signatures on the device.", sec: "Enforce signed updates."}
+    test:
+      tools: "update pipeline review, test device"
+      steps:
+        - "Attempt to install a modified update package on a test device."
+      pass: "Modified package is rejected."
+    maps:
+      owasp_ml: [ML06]
+      atlas: [AML.T0010.003]
+    themes: [supply_chain]

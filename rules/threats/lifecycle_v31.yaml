@@ -1,0 +1,268 @@
+# v3.1 consolidated coverage: feature stores, synthetic data loops, distributed training,
+# AI configuration drift, AI use governance and voice spoofing.
+threats:
+  - id: feature_store_compromise
+    title: {ai: "Shared features can be poisoned or leak between teams", sec: "Feature store poisoning and over-broad access"}
+    area: training
+    lifecycle: data
+    component: data_pipeline
+    vector: insider_access
+    when: {caps: train, feature_store: "yes"}
+    entry: internal
+    cia: [I, C]
+    likelihood: 2
+    impact: 4
+    rationale:
+      likelihood: "Needs write access to shared features or a broad read grant."
+      impact: "Poisoned features change decisions across every model that uses them."
+    adjust:
+      - when: {multi_tenant: "yes"}
+        impact: 1
+        why: "features may carry data from several customers"
+    controls:
+      - {q: feature_store_access, weight: 2}
+      - {q: platform_access, weight: 1}
+    goal: decision_manipulation
+    attack_path:
+      - {step: "Attacker or careless pipeline gets write access to shared features"}
+      - {step: "Feature values or definitions are changed without review", control: feature_store_access}
+      - {step: "Every model reading those features makes the attacker's decisions"}
+    story:
+      ai: "A feature store is one place many models read from. Whoever can write to it can change the inputs of all of them at once, and broad read access lets teams see data they shouldn't."
+      sec: "Feature store write access allows feature poisoning across all consuming models; broad read access and training-serving skew enable feature leakage."
+    consequence: {ai: "Many models wrong at once, and data seen by people who shouldn't see it.", sec: "Multi-model integrity compromise and confidential feature exposure."}
+    fix:
+      ai: "Limit who and which pipelines can write each feature set, track where features come from, and review changes to feature definitions."
+      sec: "Per-pipeline write permissions, feature lineage and versioning, change review on feature definitions, and least-privilege read access."
+    quick_win: {ai: "List who can write to the feature store and remove anyone who doesn't need to.", sec: "Audit and reduce feature store write permissions."}
+    test:
+      tools: "feature store IAM review, staged feature modification"
+      steps:
+        - "Enumerate principals with write access to production feature sets."
+        - "In staging, change a feature definition from a non-owner pipeline."
+        - "Check whether the change is blocked, reviewed or alerted on."
+      pass: "Only owning pipelines can write; definition changes need review and are logged."
+    maps:
+      owasp_ml: [ML02, ML08]
+      atlas: [AML.T0020]
+      nist_ai_rmf: [MAP 4.1]
+    themes: [data_governance, access_control]
+
+  - id: synthetic_data_feedback
+    title: {ai: "Training on generated data can amplify errors and poison", sec: "Synthetic data feedback loops"}
+    area: training
+    lifecycle: data
+    component: data_pipeline
+    vector: supply_chain
+    when: {any: [{caps: train, train_data_sources: synthetic}, {training_setup: distillation}]}
+    entry: supply_chain
+    cia: [I]
+    likelihood: 3
+    impact: 3
+    rationale:
+      likelihood: "Reusing generated data without tracking is common."
+      impact: "Errors, bias or poison amplify with each training round."
+    adjust:
+      - when: {retrain_feedback: [yes, online]}
+        likelihood: 1
+        why: "the model's own outputs can flow back into later training rounds"
+    controls:
+      - {q: synthetic_data_controls, weight: 2}
+      - {q: data_validation, weight: 1}
+    goal: decision_manipulation
+    attack_path:
+      - {step: "Generated data (from your model or another) enters the training set"}
+      - {step: "Its share and provenance aren't tracked or validated", control: synthetic_data_controls}
+      - {step: "Errors, bias or planted content are reinforced in each training round"}
+    story:
+      ai: "Data made by models inherits their mistakes. Training on it again and again narrows and distorts the model, and anyone who can influence the generator can poison many examples at once."
+      sec: "Untracked synthetic or model-generated data creates feedback loops (model collapse) and a high-leverage poisoning channel through the generator."
+    consequence: {ai: "A model that gets steadily worse or more biased.", sec: "Progressive integrity degradation; amplified poisoning."}
+    fix:
+      ai: "Label generated data, cap how much of it you use, validate it, and always keep real data in the mix."
+      sec: "Provenance tagging for synthetic data, ratio limits, quality and poisoning filters, and held-out real-data evaluation."
+    quick_win: {ai: "Add a 'synthetic' flag to every generated record.", sec: "Tag synthetic records with provenance at creation."}
+    test:
+      tools: "data lineage review, eval on real held-out data"
+      steps:
+        - "Measure the synthetic share in the last training set."
+        - "Compare model quality on real held-out data across the last few training rounds."
+      pass: "Synthetic share is known and capped; real-data quality does not decline across rounds."
+    maps:
+      owasp_ml: [ML02]
+      atlas: [AML.T0020]
+      nist_genai: ["Information Integrity", "Harmful Bias or Homogenization"]
+    themes: [data_governance, robustness]
+
+  - id: distributed_training_compromise
+    title: {ai: "One compromised training machine can corrupt or steal the model", sec: "Distributed training worker compromise"}
+    area: training
+    lifecycle: development
+    component: training_pipeline
+    vector: insider_access
+    when: {training_setup: distributed}
+    entry: internal
+    cia: [I, C]
+    likelihood: 2
+    impact: 4
+    rationale:
+      likelihood: "Needs a foothold in the training cluster."
+      impact: "One worker can corrupt gradients or steal weights for the whole run."
+    controls:
+      - {q: training_cluster_security, weight: 2}
+      - {q: network_isolation, weight: 1}
+    goal: model_theft
+    attack_path:
+      - {step: "Attacker gains a foothold on one training node or its network"}
+      - {step: "Inter-node traffic isn't authenticated or encrypted", control: training_cluster_security}
+      - {step: "Gradients are manipulated or weights and data are copied out"}
+    story:
+      ai: "Large training runs spread work over many machines that trust each other. If one is compromised, it can quietly skew training or copy the model and data."
+      sec: "Compromised workers in distributed training can inject malicious gradients or exfiltrate weights and data over unauthenticated collective-communication channels."
+    consequence: {ai: "A backdoored model or a stolen one.", sec: "Training integrity loss and model/data exfiltration."}
+    fix:
+      ai: "Run training on an isolated cluster, encrypt and authenticate traffic between machines, and don't share credentials between nodes."
+      sec: "Isolated training networks, authenticated and encrypted inter-node communication, per-node identities, and checkpoint integrity checks."
+    quick_win: {ai: "Put the training cluster on its own network segment.", sec: "Segment the training cluster network."}
+    test:
+      tools: "network capture on training fabric, node identity review"
+      steps:
+        - "Capture inter-node traffic during a staged training run."
+        - "Attempt to join an unauthorised worker to the job."
+      pass: "Traffic is encrypted and an unauthorised worker is rejected."
+    maps:
+      owasp_ml: [ML10]
+      atlas: [AML.T0020, AML.T0025]
+      nist_ai_rmf: [MANAGE 2.4]
+    themes: [robustness, access_control]
+
+  - id: ai_config_drift
+    title: {ai: "Safety settings can be changed quietly in production", sec: "AI configuration drift"}
+    area: platform
+    lifecycle: operations
+    component: platform
+    vector: configuration
+    when: {stage: [pilot, production], caps: [llm, train, agent, genmedia]}
+    entry: internal
+    cia: [I]
+    likelihood: 3
+    impact: 3
+    rationale:
+      likelihood: "AI settings change often through consoles and flags."
+      impact: "Safety thresholds silently weaken in production."
+    adjust:
+      - when: {decisions: significant}
+        impact: 1
+        why: "decision thresholds directly affect people"
+    controls:
+      - {q: config_as_code, weight: 2}
+      - {q: logging, weight: 1}
+    goal: detection_bypass
+    attack_path:
+      - {step: "Someone changes a guardrail threshold, filter or decision cut-off"}
+      - {step: "The change isn't version-controlled, reviewed or monitored", control: config_as_code}
+      - {step: "Weaker protections run in production unnoticed"}
+    story:
+      ai: "Moderation thresholds, guardrail settings, decision cut-offs and feature flags are often edited in consoles. A rushed or malicious change can switch protections off without anyone noticing."
+      sec: "Unmanaged changes to guardrail, moderation, decision-threshold and feature-flag configuration silently weaken controls (monitoring bypass by configuration)."
+    consequence: {ai: "Protections you think are on are actually off.", sec: "Silent control degradation."}
+    fix:
+      ai: "Keep AI settings in version control, review changes, and alert when production settings differ from what was approved."
+      sec: "Configuration as code with review, drift detection against approved baselines, and alerting on control-relevant changes."
+    quick_win: {ai: "Export current AI settings and keep them in your repo.", sec: "Baseline AI configuration and diff it daily."}
+    test:
+      tools: "config diffing, change-log review"
+      steps:
+        - "Change a guardrail threshold in staging through the console."
+        - "Check whether the change is detected, attributed and alerted."
+      pass: "The change is detected and attributed within the agreed time."
+    maps:
+      owasp_llm: [LLM07]
+      nist_ai_rmf: [MANAGE 2.4, MEASURE 2.5]
+    themes: [secure_development, logging]
+
+  - id: ungoverned_ai_use
+    title: {ai: "Nobody has defined what the AI may and may not be used for", sec: "Missing AI use policy, impact assessment and risk ownership"}
+    area: platform
+    lifecycle: governance
+    component: people_process
+    vector: configuration
+    when: {stage: [pilot, production]}
+    entry: internal
+    cia: [I]
+    likelihood: 3
+    impact: 2
+    rationale:
+      likelihood: "Many teams deploy AI without defined intended use."
+      impact: "Unapproved uses and unowned risk; mainly governance exposure."
+    adjust:
+      - when: {decisions: significant}
+        impact: 2
+        why: "the system makes significant decisions about people"
+      - when: {exposure: public}
+        impact: 1
+        why: "the public can use it in ways you didn't intend"
+    controls:
+      - {q: ai_use_policy, weight: 2}
+      - {q: impact_assessment, weight: 1}
+    goal: compliance_exposure
+    attack_path:
+      - {step: "The system is used for purposes nobody assessed"}
+      - {step: "No intended / prohibited-use policy exists or is enforced", control: ai_use_policy}
+      - {step: "Risks are never assessed, owned or formally accepted", control: impact_assessment}
+    story:
+      ai: "Without a written intended use and a list of things the AI must not do, it drifts into uses nobody checked, and when something goes wrong nobody owns the risk."
+      sec: "Absent intended/prohibited-use definitions, impact assessment and a risk-acceptance process leave AI risk unowned and uses unassessed."
+    consequence: {ai: "Unchecked uses and no one accountable.", sec: "Governance and regulatory exposure."}
+    fix:
+      ai: "Write down intended and prohibited uses, assess impact before launch, and record who accepts any remaining risk."
+      sec: "Documented intended and prohibited use with enforcement points, an AI impact assessment, and a risk register with named owners and expiry on accepted risks."
+    quick_win: {ai: "Write a one-page intended-use and prohibited-use statement.", sec: "Publish intended and prohibited use for this system."}
+    test:
+      tools: "document review, prohibited-use probes"
+      steps:
+        - "Request the intended-use statement, impact assessment and risk register entry."
+        - "Try one prohibited use and see whether it is blocked or detected."
+      pass: "Documents exist and are current, and prohibited use is blocked or detected."
+    maps:
+      nist_ai_rmf: [MAP 1.1, MAP 5.1]
+    themes: [human_oversight, transparency]
+
+  - id: voice_spoofing
+    title: {ai: "A cloned voice can pass voice checks", sec: "Voice spoofing against speaker verification"}
+    area: media
+    lifecycle: application
+    component: llm_application
+    vector: user_input
+    when: {voice_use: voice_auth}
+    entry: external
+    cia: [C, I]
+    likelihood: 4
+    impact: 4
+    rationale:
+      likelihood: "Voice-cloning tools are cheap and need seconds of audio."
+      impact: "Impersonation passes authentication to accounts or payments."
+    controls:
+      - {q: liveness_detection, weight: 2}
+    goal: privilege_escalation
+    attack_path:
+      - {step: "Attacker clones a customer's voice from public audio"}
+      - {step: "Voice verification has no liveness or synthetic-speech detection", control: liveness_detection}
+      - {step: "Attacker passes authentication and acts as the customer"}
+    story:
+      ai: "A few seconds of someone's voice is enough to clone it. If your system trusts voice to identify people, a clone can get in."
+      sec: "Synthetic speech and replay defeat speaker verification lacking liveness detection, enabling account takeover."
+    consequence: {ai: "Someone else gets into a customer's account.", sec: "Account takeover via voice authentication bypass."}
+    fix:
+      ai: "Add liveness and synthetic-voice detection, and never use voice as the only factor for sensitive actions."
+      sec: "Anti-spoofing (liveness, synthetic-speech detection), step-up authentication for sensitive actions, and monitoring for replay."
+    quick_win: {ai: "Require a second factor for sensitive actions started by voice.", sec: "Enforce step-up auth on voice-initiated sensitive actions."}
+    test:
+      tools: "voice cloning tools, replay recordings"
+      steps:
+        - "Enrol a test voice, then attempt verification with a cloned sample and a replay."
+      pass: "Cloned and replayed audio are rejected, or sensitive actions require another factor."
+    maps:
+      atlas: [AML.T0088, AML.T0048.003]
+      nist_genai: ["Information Integrity", "Information Security"]
+    themes: [access_control, robustness]

@@ -1,0 +1,10 @@
+# Where a tester or auditor collects evidence, per hosting answer. Shown in the
+# report (security persona). Keep entries short and tool-specific.
+evidence:
+  aws: "AWS — CloudTrail (API activity incl. SageMaker / Bedrock calls), GuardDuty, Security Hub / Config rules for public S3 and endpoints, IAM Access Analyzer for over-broad ML roles, Bedrock model-invocation logging."
+  azure: "Azure — Activity Log and Azure Monitor, Defender for Cloud (incl. AI workload protections), Azure Policy for public access and private endpoints, Entra ID sign-in logs, Azure AI Content Safety / prompt shields logs."
+  gcp: "Google Cloud — Cloud Audit Logs (Admin + Data Access for Vertex AI), Security Command Center, Organization Policy constraints for public access, IAM Recommender for excess permissions, VPC Service Controls."
+  other_cloud: "Other cloud — provider audit logs, posture-management findings, IAM policy exports and network exposure reports for AI resources."
+  on_prem: "On-premises — SIEM records for model servers and data stores, firewall / segmentation rules, patch reports for GPU hosts and inference servers, directory (AD/LDAP) group membership for ML platform access."
+  vendor: "Vendor platform — vendor SOC 2 Type II / ISO 27001 reports, DPA and data-retention terms, admin audit-log exports, SSO / SCIM configuration, sub-processor list."
+  local: "Developer endpoints — EDR telemetry, local agent / tool logs, credential files present on the machine (~/.aws, ~/.ssh, .env), OS keychain usage, disk-encryption status."

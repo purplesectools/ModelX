@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!-- No network access at all: everything runs in the browser. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <title>ModelX</title>
+  <meta name="description" content="Free, deterministic threat modelling for AI and ML systems: confirmed and unverified risks, attack chains, attack graph, test plans, OWASP / MITRE ATLAS / NIST AI RMF / NIST AI 600-1 mapping and compliance states. Runs entirely in your browser.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 2l8 3v6c0 5-3.4 9.3-8 11-4.6-1.7-8-6-8-11V5l8-3z' fill='%234f46e5'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="layout">
+    <aside class="side" id="side" aria-label="Assessment navigation"></aside>
+    <main class="main" id="main"></main>
+  </div>
+  <div id="modal"></div>
+  <div id="print"></div>
+  <noscript><p style="padding:24px">ModelX needs JavaScript. It runs entirely in your browser and sends nothing anywhere.</p></noscript>
+  <script src="engine.js"></script>
+  <script src="report.js"></script>
+  <script src="rules.js"></script>
+  <script src="examples.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

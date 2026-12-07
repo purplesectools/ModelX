@@ -1,0 +1,135 @@
+# Typed "enables" relations between threats, used to derive alternative attack paths from the
+# findings that actually apply to a system. Curated chains (chains.yaml) remain the validated
+# scenarios; relations add paths that combine findings in other ways.
+#
+#   from / to:  threat ids. A path step A → B is drawn when A applies and is not mitigated, B applies,
+#               and a relation lists A in `from` and B in `to`.
+#   kind:       initial_access | execution | credential_access | privilege_escalation |
+#               lateral_movement | persistence | trust_boundary | collection | exfiltration | impact
+#   why:        the attacker progression, in one sentence. Required.
+relations:
+  - id: injection_controls_tools
+    kind: execution
+    from: [direct_prompt_injection, indirect_prompt_injection, multimodal_injection, harness_workspace_injection, mcp_tool_poisoning, rag_poisoning, memory_poisoning, context_flooding]
+    to: [excessive_agency, unsafe_code_execution, agent_exfiltration, mcp_command_injection]
+    why: "Instructions the attacker plants are followed by a model that can call tools."
+
+  - id: injection_reaches_sinks
+    kind: execution
+    from: [direct_prompt_injection, indirect_prompt_injection, multimodal_injection, rag_poisoning]
+    to: [improper_output_handling]
+    why: "Attacker-shaped model output flows into HTML, SQL or shells."
+
+  - id: injection_reveals_context
+    kind: collection
+    from: [direct_prompt_injection, indirect_prompt_injection, rag_poisoning]
+    to: [hidden_context_exposure, sensitive_info_disclosure, rag_authz_bypass, mcp_context_oversharing]
+    why: "A steered model reveals its prompt, retrieved documents or context it holds."
+
+  - id: injection_persists
+    kind: persistence
+    from: [direct_prompt_injection, indirect_prompt_injection, multimodal_injection]
+    to: [memory_poisoning, agent_goal_drift]
+    why: "Injected instructions are written into memory or plans and survive the session."
+
+  - id: execution_steals_credentials
+    kind: credential_access
+    from: [unsafe_code_execution, mcp_command_injection, harness_extension_supply_chain, unsafe_model_artifacts, vulnerable_ai_stack, malicious_upload]
+    to: [harness_credential_exposure, secrets_exposure, nhi_credential_sprawl, mcp_token_mismanagement]
+    why: "Code running on the host can read keys, tokens and environment variables."
+
+  - id: steered_agent_uses_identity
+    kind: privilege_escalation
+    from: [excessive_agency, inter_agent_spoofing, agent_goal_drift, approval_fatigue]
+    to: [agent_privilege_abuse]
+    why: "A steered agent acts with an identity broader than the user's."
+
+  - id: prompt_leak_reveals_secrets
+    kind: credential_access
+    from: [hidden_context_exposure]
+    to: [secrets_exposure]
+    why: "Secrets embedded in prompts are exposed with the prompt."
+
+  - id: credentials_reach_platform
+    kind: lateral_movement
+    from: [secrets_exposure, harness_credential_exposure, nhi_credential_sprawl, mcp_token_mismanagement, agent_privilege_abuse, weak_endpoint_auth]
+    to: [ml_platform_exposure, cloud_misconfiguration, pipeline_compromise, data_at_rest_exposure, embedding_exposure, log_data_exposure]
+    why: "Stolen or over-broad credentials open the data and ML platform behind the AI."
+
+  - id: platform_to_artifacts
+    kind: lateral_movement
+    from: [ml_platform_exposure, cloud_misconfiguration, pipeline_compromise, distributed_training_compromise, feature_store_compromise]
+    to: [artifact_tampering, data_poisoning, conversion_integrity, unsafe_model_release]
+    why: "Write access to the platform lets the attacker change data, models or what gets released."
+
+  - id: supply_chain_to_model
+    kind: initial_access
+    from: [unsafe_model_artifacts, untracked_ai_components, model_version_drift, harness_extension_supply_chain, framework_insecure_defaults]
+    to: [artifact_tampering, unsafe_code_execution, alignment_regression]
+    why: "Unvetted third-party components bring their behaviour, and their code, into your system."
+
+  - id: poisoned_training_to_decisions
+    kind: impact
+    from: [data_poisoning, label_manipulation, preference_poisoning, federated_poisoning, feedback_manipulation, feature_store_compromise, synthetic_data_feedback, artifact_tampering]
+    to: [adversarial_evasion, alignment_regression, unfair_outcomes, unsafe_model_release]
+    why: "A model trained on manipulated data makes the attacker's decisions or weaker safety choices."
+
+  - id: release_without_recovery
+    kind: impact
+    from: [unsafe_model_release, conversion_integrity, ai_config_drift]
+    to: [no_ai_incident_path, ai_availability_failure]
+    why: "A bad change in production lasts when there is no fast rollback or fallback."
+
+  - id: extraction_enables_whitebox
+    kind: collection
+    from: [model_extraction, on_device_model_theft, distributed_training_compromise]
+    to: [adversarial_evasion, physical_adversarial, model_inversion, membership_inference]
+    why: "A stolen or replicated model lets the attacker craft attacks offline."
+
+  - id: privacy_attack_unremediable
+    kind: impact
+    from: [model_inversion, membership_inference, sensitive_info_disclosure, log_data_exposure, shared_inference_leakage, cross_tenant_leak]
+    to: [erasure_gap]
+    why: "Leaked personal data cannot be removed from models or copies."
+
+  - id: tenant_boundary
+    kind: trust_boundary
+    from: [rag_poisoning, shared_inference_leakage, weak_endpoint_auth]
+    to: [cross_tenant_leak]
+    why: "Content or access from one customer crosses into another's context."
+
+  - id: data_leaves
+    kind: exfiltration
+    from: [sensitive_info_disclosure, rag_authz_bypass, cross_tenant_leak, embedding_exposure, data_at_rest_exposure, log_data_exposure, mcp_context_oversharing, ml_platform_exposure]
+    to: [agent_exfiltration, provider_data_exposure]
+    why: "Data the attacker can reach is sent out through agent tools or a third party."
+
+  - id: abuse_unseen
+    kind: impact
+    from: [weak_endpoint_auth, direct_prompt_injection, runaway_agent, model_extraction]
+    to: [unbounded_consumption, blind_spots]
+    why: "Unrestricted or automated use runs up cost and stays unnoticed."
+
+  - id: agents_cascade
+    kind: lateral_movement
+    from: [inter_agent_spoofing, memory_poisoning, agent_goal_drift]
+    to: [runaway_agent, excessive_agency]
+    why: "One compromised agent's messages or memory steer the others."
+
+  - id: shadow_tools
+    kind: initial_access
+    from: [shadow_mcp, mcp_insecure_transport]
+    to: [mcp_tool_poisoning, mcp_token_mismanagement]
+    why: "Unreviewed or impersonated tool servers inject instructions or capture tokens."
+
+  - id: impersonation_fraud
+    kind: impact
+    from: [deepfake_abuse, voice_spoofing]
+    to: [missing_provenance, agent_privilege_abuse]
+    why: "Synthetic media or voice is trusted as genuine and unlocks actions."
+
+  - id: silent_degradation
+    kind: impact
+    from: [ai_config_drift, prompt_change_risk, model_version_drift]
+    to: [harmful_content, misinformation, blind_spots]
+    why: "Unreviewed changes weaken safety behaviour or monitoring without anyone noticing."

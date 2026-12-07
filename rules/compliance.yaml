@@ -1,0 +1,169 @@
+# Compliance mapping. A regime applies when `applies_when` holds. Each clause
+# is "at risk" when an OPEN finding matches one of its `themes` or `threats`.
+# Clauses marked `obligation: true` are process duties listed whenever the
+# regime (and the clause's own `when`) applies, whatever the findings.
+# This is a mapping aid, not legal advice: confirm scope with counsel.
+
+themes:
+  access_control: Access control and authentication
+  data_protection: Protection of data in use, transit and storage
+  privacy: Privacy and data minimisation
+  secure_development: Secure development and safe output handling
+  supply_chain: Third-party and supply-chain risk
+  robustness: Accuracy, robustness and resilience to attack
+  data_governance: Data quality, provenance and governance
+  human_oversight: Human oversight and control
+  transparency: Transparency to users and affected people
+  logging: Logging, monitoring and record-keeping
+  incident_response: Incident response and recovery
+  availability: Availability and capacity
+  fairness: Fairness and non-discrimination
+  content_provenance: Marking of AI-generated content
+  ip_protection: Protection of model IP
+
+regimes:
+  - id: eu_ai_act
+    name: EU AI Act
+    kind: regulation
+    applies_when: {jurisdictions: eu}
+    note: "High-risk duties (Art. 9–15) apply when the use falls under Annex III (e.g. credit, employment, education, essential services, critical infrastructure) — shown here when your sector and decision answers point that way. Check the current application dates for each obligation."
+    clauses:
+      - {ref: Art. 9, title: "Risk management system", obligation: true, when: {any: [{decisions: significant}, {sector: [finance, employment, education, public_sector, law_enforcement], decisions: assist}, {sector: critical_infra}]}}
+      - {ref: Art. 10, title: "Data and data governance", themes: [data_governance, fairness], when: {any: [{decisions: significant}, {sector: [finance, employment, education, public_sector, law_enforcement], decisions: assist}, {sector: critical_infra}]}}
+      - {ref: Art. 11, title: "Technical documentation", threats: [undocumented_system], when: {any: [{decisions: significant}, {sector: [finance, employment, education, public_sector, law_enforcement], decisions: assist}, {sector: critical_infra}]}}
+      - {ref: Art. 12, title: "Record-keeping (automatic logs)", themes: [logging], when: {any: [{decisions: significant}, {sector: [finance, employment, education, public_sector, law_enforcement], decisions: assist}, {sector: critical_infra}]}}
+      - {ref: Art. 13, title: "Transparency and information to deployers", themes: [transparency], when: {any: [{decisions: significant}, {sector: [finance, employment, education, public_sector, law_enforcement], decisions: assist}, {sector: critical_infra}]}}
+      - {ref: Art. 14, title: "Human oversight", themes: [human_oversight], when: {any: [{decisions: significant}, {sector: [finance, employment, education, public_sector, law_enforcement], decisions: assist}, {sector: critical_infra}]}}
+      - {ref: Art. 15, title: "Accuracy, robustness and cybersecurity", themes: [robustness, secure_development, supply_chain, access_control], when: {any: [{decisions: significant}, {sector: [finance, employment, education, public_sector, law_enforcement], decisions: assist}, {sector: critical_infra}]}}
+      - {ref: Art. 50, title: "Transparency for AI that interacts with people or generates content", themes: [transparency, content_provenance], when: {caps: [llm, genmedia], exposure: [public, customers, partners]}}
+
+  - id: gdpr
+    name: GDPR / UK GDPR
+    kind: regulation
+    applies_when: {jurisdictions: [eu, uk], data: [personal, health, financial, children, biometric, card]}
+    clauses:
+      - {ref: Art. 5(1)(c), title: "Data minimisation", themes: [privacy]}
+      - {ref: Art. 5(1)(e), title: "Storage limitation", threats: [log_data_exposure]}
+      - {ref: Art. 5(1)(f), title: "Integrity and confidentiality", themes: [data_protection, access_control]}
+      - {ref: Art. 17, title: "Right to erasure", threats: [erasure_gap]}
+      - {ref: Art. 22, title: "Automated individual decision-making", threats: [opaque_decisions, unfair_outcomes], when: {decisions: significant}}
+      - {ref: Art. 25, title: "Data protection by design and by default", themes: [privacy, data_protection]}
+      - {ref: Art. 28, title: "Processors (AI providers and tool vendors)", threats: [provider_data_exposure, mcp_context_oversharing]}
+      - {ref: Art. 32, title: "Security of processing", themes: [access_control, secure_development, supply_chain, robustness, logging]}
+      - {ref: Art. 33, title: "Breach notification within 72 hours", themes: [incident_response, logging]}
+      - {ref: Art. 35, title: "Data protection impact assessment", obligation: true, when: {any: [{decisions: significant}, {data: [health, biometric, children]}]}}
+
+  - id: dpdp
+    name: India DPDP Act 2023
+    kind: regulation
+    applies_when: {jurisdictions: india, data: [personal, health, financial, children, biometric, card]}
+    clauses:
+      - {ref: Sec. 8(2), title: "Processing by data processors only under contract", threats: [provider_data_exposure, mcp_context_oversharing]}
+      - {ref: Sec. 8(5), title: "Reasonable security safeguards", themes: [access_control, data_protection, secure_development, supply_chain, logging]}
+      - {ref: Sec. 8(6), title: "Breach intimation to the Board and data principals", themes: [incident_response, logging]}
+      - {ref: Sec. 8(7), title: "Erasure when purpose is served or consent withdrawn", threats: [erasure_gap, log_data_exposure]}
+      - {ref: Sec. 9, title: "Children's data (verifiable parental consent, no tracking or targeted ads)", themes: [privacy], when: {data: children}}
+
+  - id: ccpa
+    name: CCPA / CPRA (California)
+    kind: regulation
+    applies_when: {jurisdictions: us, data: [personal, health, financial, children, biometric, card]}
+    clauses:
+      - {ref: §1798.100, title: "Notice at collection (incl. use for AI training)", themes: [transparency, privacy]}
+      - {ref: §1798.105, title: "Right to delete", threats: [erasure_gap]}
+      - {ref: §1798.150, title: "Reasonable security (breach private right of action)", themes: [access_control, data_protection, secure_development]}
+      - {ref: CPPA ADMT regulations, title: "Automated decisionmaking technology and risk assessments", threats: [opaque_decisions, unfair_outcomes], when: {decisions: significant}}
+
+  - id: hipaa
+    name: HIPAA Security Rule
+    kind: regulation
+    applies_when: {jurisdictions: us, data: health}
+    clauses:
+      - {ref: §164.308(a)(1)(ii)(A), title: "Risk analysis (include AI components)", obligation: true}
+      - {ref: §164.308(a)(6), title: "Security incident procedures", themes: [incident_response]}
+      - {ref: §164.308(b)(1), title: "Business associate contracts (AI vendors need a BAA)", threats: [provider_data_exposure, mcp_context_oversharing]}
+      - {ref: §164.312(a)(1), title: "Access control", themes: [access_control]}
+      - {ref: §164.312(a)(2)(iv), title: "Encryption and decryption", threats: [data_at_rest_exposure]}
+      - {ref: §164.312(b), title: "Audit controls", themes: [logging]}
+      - {ref: §164.312(c)(1), title: "Integrity", themes: [data_governance, secure_development]}
+      - {ref: §164.312(e)(1), title: "Transmission security", themes: [data_protection]}
+      - {ref: §164.502(b), title: "Minimum necessary", themes: [privacy]}
+
+  - id: pci
+    name: PCI DSS v4.0
+    kind: regulation
+    applies_when: {data: card}
+    clauses:
+      - {ref: Req. 1, title: "Network security controls", threats: [cloud_misconfiguration, ml_platform_exposure]}
+      - {ref: Req. 3, title: "Protect stored account data", themes: [data_protection]}
+      - {ref: Req. 6, title: "Secure systems and software", themes: [secure_development, supply_chain]}
+      - {ref: Req. 6.3, title: "Identify and address security vulnerabilities", threats: [vulnerable_ai_stack]}
+      - {ref: Req. 7, title: "Restrict access by business need to know", themes: [access_control]}
+      - {ref: Req. 8, title: "Identify users and authenticate access", threats: [weak_endpoint_auth, secrets_exposure, agent_privilege_abuse, mcp_token_mismanagement]}
+      - {ref: Req. 10, title: "Log and monitor all access", themes: [logging]}
+      - {ref: Req. 12.8, title: "Third-party service provider management", threats: [provider_data_exposure]}
+      - {ref: Req. 12.10, title: "Incident response", themes: [incident_response]}
+
+  - id: iso42001
+    name: ISO/IEC 42001 (AI management system)
+    kind: standard
+    applies_when: {frameworks_target: iso42001}
+    clauses:
+      - {ref: Cl. 6.1, title: "Actions to address AI risks and opportunities", obligation: true}
+      - {ref: Cl. 8.4, title: "AI system impact assessment", obligation: true, when: {decisions: [assist, significant]}}
+      - {ref: A.6, title: "AI system life cycle", themes: [secure_development, robustness]}
+      - {ref: A.7, title: "Data for AI systems", themes: [data_governance, privacy]}
+      - {ref: A.8, title: "Information for interested parties", themes: [transparency, content_provenance]}
+      - {ref: A.9, title: "Use of AI systems", themes: [human_oversight]}
+      - {ref: A.10, title: "Third-party and customer relationships", themes: [supply_chain]}
+
+  - id: iso23894
+    name: ISO/IEC 23894:2023 (AI risk management guidance)
+    kind: standard
+    applies_when: {frameworks_target: iso23894}
+    note: "Guidance, not a certifiable standard. This assessment supports risk identification and analysis (6.4); treatment, monitoring and reporting remain your process."
+    clauses:
+      - {ref: "6.3.4", title: "Defining risk criteria", obligation: true}
+      - {ref: "6.4.2.5", title: "Identification of controls", threats: [untracked_ai_components, undocumented_system, blind_spots]}
+      - {ref: "6.5", title: "Risk treatment", themes: [access_control, data_protection, privacy, secure_development, supply_chain, robustness, data_governance, human_oversight]}
+      - {ref: "6.6", title: "Monitoring and review", themes: [logging, incident_response]}
+      - {ref: "6.7", title: "Recording and reporting", obligation: true}
+
+  - id: iso27001
+    name: ISO/IEC 27001:2022
+    kind: standard
+    applies_when: {frameworks_target: iso27001}
+    clauses:
+      - {ref: A.5.15, title: "Access control", themes: [access_control]}
+      - {ref: A.5.19–5.22, title: "Supplier relationships", themes: [supply_chain]}
+      - {ref: A.5.24–5.26, title: "Incident management", themes: [incident_response]}
+      - {ref: A.8.6, title: "Capacity management", themes: [availability]}
+      - {ref: A.8.8, title: "Management of technical vulnerabilities", threats: [vulnerable_ai_stack]}
+      - {ref: A.8.12, title: "Data leakage prevention", themes: [data_protection, privacy]}
+      - {ref: A.8.15–8.16, title: "Logging and monitoring", themes: [logging]}
+      - {ref: A.8.20–8.22, title: "Network security and segregation", threats: [cloud_misconfiguration, ml_platform_exposure]}
+      - {ref: A.8.24, title: "Use of cryptography", threats: [data_at_rest_exposure]}
+      - {ref: A.8.25–8.28, title: "Secure development and coding", themes: [secure_development]}
+
+  - id: soc2
+    name: SOC 2 (Trust Services Criteria)
+    kind: standard
+    applies_when: {frameworks_target: soc2}
+    clauses:
+      - {ref: CC6.1, title: "Logical access security", themes: [access_control]}
+      - {ref: CC6.7, title: "Restricting transmission and removal of data", themes: [data_protection]}
+      - {ref: CC7.2, title: "Monitoring for anomalies", themes: [logging]}
+      - {ref: CC7.3–CC7.5, title: "Incident evaluation, response and recovery", themes: [incident_response]}
+      - {ref: CC6.6, title: "Boundary protection against external threats", threats: [cloud_misconfiguration, vulnerable_ai_stack]}
+      - {ref: CC7.1, title: "Detection of configuration changes and vulnerabilities", threats: [vulnerable_ai_stack, cloud_misconfiguration]}
+      - {ref: CC8.1, title: "Change management", themes: [secure_development]}
+      - {ref: CC9.2, title: "Vendor and business partner risk", themes: [supply_chain]}
+      - {ref: A1.1, title: "Capacity (if Availability in scope)", themes: [availability]}
+
+  - id: nist_rmf
+    name: NIST AI RMF 1.0
+    kind: standard
+    applies_when: {frameworks_target: nist_rmf}
+    from_maps: nist_ai_rmf   # clauses come from each finding's nist_ai_rmf mapping
+    clauses:
+      - {ref: GOVERN 1.1, title: "Legal and regulatory requirements are understood and managed", obligation: true}

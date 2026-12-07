@@ -1,0 +1,312 @@
+threats:
+  - id: cloud_misconfiguration
+    title: {ai: "Cloud settings may expose your AI services or data", sec: "Cloud misconfiguration of AI services"}
+    area: platform
+    lifecycle: deployment
+    component: platform
+    vector: configuration
+    when: {hosting: [aws, azure, gcp, other_cloud]}
+    entry: external
+    cia: [C, I]
+    likelihood: 3
+    impact: 4
+    rationale:
+      likelihood: "Misconfigured cloud AI services are found by scanning."
+      impact: "Data and model exposure at scale."
+    adjust:
+      - when: {hosting: [aws, azure, gcp, other_cloud], caps: train}
+        likelihood: 1
+        why: "managed ML services add buckets, notebooks and endpoints that are easy to leave open"
+    controls:
+      - {q: network_isolation, weight: 2}
+      - {q: platform_access, weight: 1}
+    story:
+      ai: "Most AI data leaks aren't clever attacks: a public storage bucket, an endpoint without login, or an over-powered cloud role. AI projects create a lot of these quickly."
+      sec: "Publicly reachable storage, unauthenticated model endpoints and over-permissive IAM roles on managed ML services (SageMaker, Azure ML, Vertex AI) expose data and models."
+    fix:
+      ai: "Turn on your cloud's security checks, keep AI resources private, and give each service only the permissions it needs."
+      sec: "Enable CSPM / cloud security posture checks, enforce private endpoints and block public access, and right-size IAM for ML service roles."
+    goal: data_theft
+    attack_path:
+      - {step: "Attacker scans for open AI resources"}
+      - {step: "Bucket, endpoint or notebook is publicly reachable", control: network_isolation}
+      - {step: "Over-broad cloud role gives wide access", control: platform_access}
+    consequence: {ai: "Data and models exposed through a setting, not a hack.", sec: "Exposure via misconfigured cloud resources."}
+    quick_win: {ai: "Turn on your cloud's 'block public access' controls for AI resources.", sec: "Enforce block-public-access policies."}
+    test:
+      tools: "Prowler, ScoutSuite, cloud-native CSPM"
+      steps:
+        - "Run a posture scan scoped to ML resources."
+        - "Enumerate public buckets, endpoints and wildcard IAM on ML roles."
+      pass: "No public AI resources; no wildcard permissions on ML roles."
+    maps:
+      atlas: [AML.T0049, AML.T0012, AML.T0036]
+      nist_ai_rmf: [MEASURE 2.7]
+    themes: [access_control, secure_development]
+
+  - id: ml_platform_exposure
+    title: {ai: "Too many people can reach your data, notebooks and models", sec: "Over-exposed ML platform (data lake, notebooks, model registry)"}
+    area: platform
+    lifecycle: development
+    component: platform
+    vector: insider_access
+    when: {any: [{caps: [train, rag]}, {model_origin: [open_weights, in_house]}]}
+    entry: internal
+    cia: [C, I]
+    likelihood: 3
+    impact: 4
+    rationale:
+      likelihood: "Data science platforms often grant broad access."
+      impact: "Access to data, notebooks and models together."
+    adjust:
+      - when: {data: [personal, health, card, financial, children, biometric, credentials, confidential]}
+        impact: 1
+        why: "the platform holds sensitive data"
+    controls:
+      - {q: platform_access, weight: 2}
+      - {q: network_isolation, weight: 1}
+    story:
+      ai: "Notebooks, data lakes and model registries often hold full copies of sensitive data, plus credentials. A single compromised account with broad access can read all of it, or quietly swap a model."
+      sec: "Broad or shared access to notebooks, feature stores and the model registry enables bulk data theft, credential harvesting and model tampering from one compromised identity."
+    fix:
+      ai: "Limit access to the people who need it, require MFA, review access regularly, and keep notebooks off the internet."
+      sec: "Least-privilege RBAC with MFA, periodic access reviews, private networking for notebooks, and audit logging on registry and data-lake access."
+    goal: data_theft
+    attack_path:
+      - {step: "Attacker compromises one engineer's account"}
+      - {step: "That account can reach all data, notebooks and models", control: platform_access}
+      - {step: "Notebooks are internet-reachable", control: network_isolation}
+      - {step: "Data and credentials are copied"}
+    consequence: {ai: "One phished account becomes a full data breach.", sec: "Bulk data theft and model tampering from one identity."}
+    quick_win: {ai: "Require MFA on the ML platform and remove unused access.", sec: "Enforce MFA and prune access."}
+    test:
+      tools: "IAM access reports, notebook exposure scans"
+      steps:
+        - "List principals with access to training data, notebooks and the registry."
+        - "Check MFA, shared accounts and internet exposure."
+      pass: "Least-privilege access with MFA; no internet-reachable notebooks."
+    maps:
+      owasp_ml: [ML06]
+      atlas: [AML.T0007, AML.T0035, AML.T0036]
+      nist_ai_rmf: [MEASURE 2.7]
+    themes: [access_control, data_protection]
+
+  - id: data_at_rest_exposure
+    title: {ai: "Stored data and model files aren't fully encrypted", sec: "Missing encryption at rest / in transit"}
+    area: platform
+    lifecycle: deployment
+    component: platform
+    vector: insider_access
+    when: {any: [{data: [personal, health, card, financial, children, biometric, credentials, confidential]}, {caps: train}]}
+    entry: internal
+    cia: [C]
+    likelihood: 2
+    impact: 4
+    rationale:
+      likelihood: "Needs access to storage or traffic."
+      impact: "Large volumes of sensitive data exposed."
+    controls:
+      - {q: encryption, weight: 2}
+    story:
+      ai: "If storage, backups or model files are unencrypted, any slip — a copied disk, a leaked backup, a misrouted request — exposes the data directly."
+      sec: "Unencrypted data stores, artifacts, backups or transport expose training data, embeddings, model weights and logs to anyone who gains storage or network access."
+    fix:
+      ai: "Encrypt every data store, backup, model file and log, and use TLS for all traffic."
+      sec: "KMS-managed encryption at rest for all AI data stores and artifacts, TLS 1.2+ in transit, and key access restricted and logged."
+    goal: data_theft
+    attack_path:
+      - {step: "Attacker gets storage or backup access"}
+      - {step: "Data and model files aren't encrypted", control: encryption}
+      - {step: "Everything is readable"}
+    consequence: {ai: "A small slip becomes a large breach.", sec: "Plaintext exposure of data and model artifacts."}
+    quick_win: {ai: "Turn on default encryption for all buckets and databases.", sec: "Enable default KMS encryption."}
+    test:
+      tools: "cloud config review, TLS scanners (testssl.sh)"
+      steps:
+        - "Inventory AI data stores, artifact buckets, vector stores and log sinks."
+        - "Verify encryption and TLS enforcement."
+      pass: "All stores encrypted; all endpoints enforce TLS."
+    maps:
+      atlas: [AML.T0035, AML.T0025]
+      nist_ai_rmf: [MEASURE 2.10]
+    themes: [data_protection]
+
+  - id: vulnerable_ai_stack
+    title: {ai: "Known-vulnerable AI software can be exploited", sec: "Vulnerable AI frameworks, inference servers and dependencies"}
+    area: platform
+    lifecycle: deployment
+    component: platform
+    vector: api_access
+    when: {caps: [llm, train, rag, agent, mcp, harness]}
+    entry: external
+    cia: [C, I, A]
+    likelihood: 3
+    impact: 4
+    rationale:
+      likelihood: "AI servers and libraries have frequent public CVEs."
+      impact: "Remote code execution on AI infrastructure."
+    controls:
+      - {q: dependency_hygiene, weight: 2}
+      - {q: network_isolation, weight: 1}
+    story:
+      ai: "AI tooling moves fast and ships bugs fast. Model servers, orchestration tools and ML libraries regularly have serious vulnerabilities, and exposed ones are actively scanned for."
+      sec: "Unpatched ML frameworks, inference servers, orchestration and experiment-tracking tools expose RCE and data-access vulnerabilities, frequently exploited on internet-reachable deployments."
+    fix:
+      ai: "Scan AI libraries and containers for known issues, update regularly, and never expose admin dashboards to the internet."
+      sec: "SCA and container scanning in CI, patch SLAs for AI components, AI-BOM-driven advisory tracking, and no public exposure of management interfaces."
+    goal: system_compromise
+    attack_path:
+      - {step: "Attacker scans for known-vulnerable AI tools"}
+      - {step: "Component is unpatched", control: dependency_hygiene}
+      - {step: "It's reachable from the network", control: network_isolation}
+      - {step: "Exploit gives code execution"}
+    consequence: {ai: "Takeover of training or serving infrastructure.", sec: "RCE via known vulnerabilities in AI components."}
+    quick_win: {ai: "Run a dependency and container scan on your AI images this week.", sec: "Scan AI images for known CVEs."}
+    test:
+      tools: "Trivy, Grype, pip-audit, Syft"
+      steps:
+        - "Run SCA and container scans over training, serving and orchestration images."
+        - "Check internet exposure of ML dashboards."
+      pass: "No critical CVEs outstanding past SLA; no public management interfaces."
+    maps:
+      nist_genai: ["Value Chain and Component Integration", "Information Security"]
+      owasp_llm: [LLM04]
+      owasp_ml: [ML06]
+      owasp_asi: [ASI04]
+      owasp_mcp: [MCP04]
+      atlas: [AML.T0010.001, AML.T0049]
+      nist_ai_rmf: [MEASURE 2.7]
+    themes: [supply_chain, secure_development]
+
+  - id: pipeline_compromise
+    title: {ai: "Someone could change what gets built and deployed", sec: "CI/CD pipeline compromise"}
+    area: platform
+    lifecycle: development
+    component: training_pipeline
+    vector: insider_access
+    when: {caps: [llm, train, rag, agent, mcp, harness], stage: {not: [idea]}}
+    entry: internal
+    cia: [I, C]
+    likelihood: 2
+    impact: 4
+    rationale:
+      likelihood: "Needs access to CI/CD or a compromised dependency."
+      impact: "Attacker-controlled models and code ship to production."
+    adjust:
+      - when: {training_setup: automl}
+        likelihood: 1
+        why: "a managed AutoML service adds a third-party pipeline you do not control"
+      - when: {caps: [train, harness]}
+        impact: 1
+        why: "the pipeline produces models or tooling that others run"
+    controls:
+      - {q: cicd_security, weight: 2}
+      - {q: secrets, weight: 1}
+    story:
+      ai: "Whoever controls your build pipeline controls what runs in production: code, prompts, models. A leaked CI token or an unreviewed change is enough."
+      sec: "Compromise of CI/CD (stolen tokens, unreviewed changes, poisoned build steps) injects malicious code, prompts or model artifacts into production."
+    fix:
+      ai: "Require reviews on protected branches, keep secrets out of builds, and record what each build contains."
+      sec: "Branch protection with mandatory review, short-lived CI credentials, build provenance (e.g. SLSA), and secret scanning."
+    goal: system_compromise
+    attack_path:
+      - {step: "Attacker steals a CI token or pushes an unreviewed change", control: cicd_security}
+      - {step: "Pipeline builds and deploys it"}
+      - {step: "Malicious code, prompt or model reaches production"}
+    consequence: {ai: "Whatever the attacker wants, running in production.", sec: "Integrity compromise of deployed AI systems."}
+    quick_win: {ai: "Require review on protected branches.", sec: "Enable branch protection with mandatory review."}
+    test:
+      tools: "CI permission review, SLSA provenance checks"
+      steps:
+        - "Review CI permissions and token lifetimes."
+        - "Attempt an unreviewed change to a protected path."
+      pass: "Unreviewed changes cannot reach production; builds carry provenance."
+    maps:
+      owasp_llm: [LLM04]
+      owasp_ml: [ML06]
+      atlas: [AML.T0010.001]
+    themes: [secure_development, supply_chain]
+
+  - id: log_data_exposure
+    title: {ai: "Logs become a second copy of sensitive data", sec: "Sensitive data in AI interaction logs"}
+    area: platform
+    lifecycle: operations
+    component: platform
+    vector: insider_access
+    when: {logging: [yes, partial], data: [personal, health, card, financial, children, biometric, credentials, confidential]}
+    entry: internal
+    cia: [C]
+    likelihood: 3
+    impact: 3
+    rationale:
+      likelihood: "Prompts and outputs are logged broadly by default."
+      impact: "Logs become a second copy of sensitive data."
+    controls:
+      - {q: log_privacy, weight: 2}
+    story:
+      ai: "Prompts and responses are full of personal and confidential details. Logs kept forever and readable by many people turn into a big, poorly protected copy of that data."
+      sec: "Unminimised AI interaction logs with broad access and indefinite retention create a high-value secondary store of sensitive data."
+    fix:
+      ai: "Mask sensitive fields before logging, limit who can read logs, and delete them on a schedule."
+      sec: "Field-level masking/tokenisation, role-restricted log access, defined retention with deletion, and monitoring of log access."
+    goal: data_theft
+    attack_path:
+      - {step: "Prompts and responses are logged in full"}
+      - {step: "Logs aren't masked or access-restricted", control: log_privacy}
+      - {step: "Logs are copied or misused"}
+    consequence: {ai: "A large, poorly protected copy of sensitive conversations.", sec: "Secondary store of sensitive data with weak controls."}
+    quick_win: {ai: "Mask emails, phone numbers and IDs before logging.", sec: "Mask sensitive fields in logs."}
+    test:
+      tools: "log sampling, Presidio, access reviews"
+      steps:
+        - "Sample stored logs for unmasked sensitive data."
+        - "Review log access and retention."
+      pass: "No unmasked sensitive data; restricted access; retention enforced."
+    maps:
+      owasp_llm: [LLM02]
+      atlas: [AML.T0036]
+      nist_ai_rmf: [MEASURE 2.10]
+    themes: [privacy]
+
+  - id: undocumented_system
+    title: {ai: "Nobody has written down what it should and shouldn't do", sec: "Missing model / system documentation"}
+    area: platform
+    lifecycle: governance
+    component: people_process
+    vector: configuration
+    when: {caps: [llm, train, rag, agent, mcp, harness, genmedia], stage: {not: [idea]}}
+    entry: internal
+    cia: [I]
+    likelihood: 3
+    impact: 2
+    rationale:
+      likelihood: "Documentation is often missing in fast projects."
+      impact: "Hinders review, audit and safe use."
+    adjust:
+      - when: {decisions: [assist, significant]}
+        impact: 1
+        why: "it affects decisions about people, so limits must be clear to users and reviewers"
+    controls:
+      - {q: documentation, weight: 2}
+    story:
+      ai: "Without a written description of intended use, limits, data and testing, people will use it for things it was never meant to do, and reviewers can't check it."
+      sec: "Absent model/system documentation undermines transparency obligations, safe deployment decisions and downstream risk assessment."
+    fix:
+      ai: "Write a short model or system card: intended use, limits, data, evaluation results and contacts."
+      sec: "Maintain model/system cards covering intended use, limitations, data provenance, evaluation and known risks; version them with releases."
+    goal: compliance_exposure
+    attack_path:
+      - {step: "System is deployed without documentation", control: documentation}
+      - {step: "Users rely on it beyond its limits"}
+      - {step: "Reviewers can't assess it"}
+    consequence: {ai: "Misuse, and failed reviews or audits.", sec: "Transparency and audit failures."}
+    quick_win: {ai: "Write a one-page system card: purpose, limits, data, tests, owner.", sec: "Publish a minimal system card."}
+    test:
+      tools: "documentation review"
+      steps:
+        - "Check that a current system card exists for the deployed version and matches its data and evaluations."
+      pass: "Current, accurate system card exists."
+    maps:
+      nist_genai: ["Human-AI Configuration"]
+      nist_ai_rmf: [MEASURE 2.8, MEASURE 2.9]
+    themes: [transparency]

@@ -1,0 +1,549 @@
+# Test-only scenarios with author-labelled expectations (not shown in the app).
+# Together with tests/scenarios.yaml this is the representative scenario suite.
+#
+#   extends:      start from another case or example's answers, then override
+#   expect:
+#     open:         threats that must be confirmed open
+#     unverified:   threats that must be unverified (a control is unknown)
+#     mitigated:    threats that must be mitigated
+#     absent:       threats that must not apply at all
+#     chains:       chains that must be confirmed
+#     potential:    chains that must be potential
+#     no_chains:    chains that must not appear (or only as blocked)
+#     blocked:      chains that must apply but be blocked by controls
+#     overall:      exact overall (confirmed) rating
+#     hidden_sections: sections whose questions must not be asked
+#
+# These expectations are written by the rule authors. Passing them shows the engine does what the
+# authors intended; it is NOT a measure of real-world accuracy.
+
+base_ml: &base_ml
+  caps: [train]
+  ml_task: [classification]
+  exposure: customers
+  multi_tenant: "no"
+  auth: per_user
+  data: [confidential]
+  decisions: assist
+  sector: [general]
+  criticality: moderate
+  jurisdictions: [us]
+  stage: production
+  model_origin: [in_house]
+  hosting: [aws]
+  secrets: vault
+  logging: "yes"
+  rate_limits: "yes"
+  kill_switch: "yes"
+  inventory: "yes"
+  encryption: "yes"
+  network_isolation: "yes"
+  platform_access: least_privilege
+  dependency_hygiene: "yes"
+  ai_gateway: "yes"
+  cicd_security: "yes"
+  release_style: canary
+  model_promotion_gate: "yes"
+  serving_isolation: "yes"
+  failover: "yes"
+  decommissioning: "yes"
+  ai_use_policy: "yes"
+  impact_assessment: "yes"
+  config_as_code: "yes"
+  service_identity: "yes"
+  log_privacy: "yes"
+  documentation: "yes"
+  model_conversion: "no"
+  train_data_sources: [internal]
+  data_validation: "yes"
+  retrain_feedback: "no"
+  labeling: none
+  training_setup: [centralised]
+  feature_store: "no"
+  artifact_integrity: "yes"
+  data_licensing: "yes"
+  api_outputs: label
+  query_monitoring: "yes"
+  adv_testing: "yes"
+  drift_monitoring: "yes"
+  fairness_testing: "yes"
+
+base_llm: &base_llm
+  caps: [llm]
+  exposure: customers
+  multi_tenant: "no"
+  auth: per_user_rbac
+  data: [confidential]
+  decisions: none
+  sector: [general]
+  criticality: moderate
+  jurisdictions: [uk]
+  stage: production
+  model_origin: [hosted_api]
+  hosting: [gcp]
+  secrets: vault
+  logging: "yes"
+  rate_limits: "yes"
+  kill_switch: "yes"
+  inventory: "yes"
+  encryption: "yes"
+  network_isolation: "yes"
+  dependency_hygiene: "yes"
+  ai_gateway: "yes"
+  cicd_security: "yes"
+  failover: "yes"
+  decommissioning: "yes"
+  ai_use_policy: "yes"
+  impact_assessment: "yes"
+  config_as_code: "yes"
+  service_identity: "yes"
+  log_privacy: "yes"
+  documentation: "yes"
+  untrusted_content: [none]
+  injection_guard: "yes"
+  output_sinks: [text]
+  prompt_secrets: nothing_sensitive
+  prompt_management: "yes"
+  model_pinning: "yes"
+  output_dlp: "yes"
+  content_safety: "yes"
+  factual_reliance: "no"
+  llm_redteam: "yes"
+  provider_data: "yes"
+
+cases:
+  - id: hardened_ml_pipeline
+    name: Well-controlled classical ML service (negative control)
+    answers: *base_ml
+    expect:
+      overall: None
+      mitigated: [data_poisoning, adversarial_evasion, model_extraction, unsafe_model_release, ai_availability_failure, orphaned_ai_assets]
+      absent: [direct_prompt_injection, label_manipulation, federated_poisoning, conversion_integrity, preference_poisoning, ip_regurgitation]
+      hidden_sections: [llm, rag, agent, mcp, harness]
+
+  - id: crowd_labelled_classifier
+    name: Classifier trained on crowd-sourced labels
+    extends: hardened_ml_pipeline
+    answers: {labeling: crowd, label_qa: "no", data_validation: "no", adv_testing: "no"}
+    expect:
+      open: [label_manipulation, data_poisoning, adversarial_evasion]
+      chains: [poison_then_evade]
+
+  - id: rlhf_assistant
+    name: LLM fine-tuned with user preference data (RLHF/DPO)
+    answers:
+      <<: *base_ml
+      caps: [train, llm]
+      ml_task: [llm_finetune]
+      model_origin: [open_weights]
+      pretrained_source: verified
+      train_data_sources: [user_generated]
+      preference_data: "yes"
+      labeling: vendor
+      label_qa: partial
+      data_validation: "no"
+      alignment_regression: "no"
+      untrusted_content: [none]
+      injection_guard: "yes"
+      output_sinks: [text]
+      prompt_secrets: nothing_sensitive
+      prompt_management: "yes"
+      output_dlp: "yes"
+      content_safety: "yes"
+      factual_reliance: "no"
+      llm_redteam: "yes"
+    expect:
+      open: [preference_poisoning, alignment_regression, label_manipulation]
+
+  - id: federated_keyboard
+    name: Federated next-word model on phones
+    answers:
+      <<: *base_ml
+      caps: [train, edge]
+      ml_task: [nlp]
+      exposure: batch
+      data: [personal]
+      training_setup: [federated]
+      robust_aggregation: "no"
+      drift_monitoring: "no"
+      privacy_training: partial
+      unlearning: "no"
+      edge_model_protect: "no"
+      edge_updates: "yes"
+    expect:
+      open: [federated_poisoning, erasure_gap, on_device_model_theft]
+      chains: [poison_then_evade]
+
+  - id: quantized_open_model
+    name: Self-hosted quantized open-weights LLM, ungated releases
+    answers:
+      <<: *base_llm
+      model_origin: [open_weights]
+      pretrained_source: unverified
+      inventory: "no"
+      model_conversion: "yes"
+      post_conversion_eval: "no"
+      release_style: direct
+      model_promotion_gate: "no"
+      kill_switch: "no"
+      platform_access: least_privilege
+      serving_isolation: "yes"
+    expect:
+      open: [conversion_integrity, unsafe_model_release, unsafe_model_artifacts, no_ai_incident_path, untracked_ai_components]
+      chains: [tampered_release]
+
+  - id: shadow_release_model
+    name: Shadow deployment on live traffic
+    extends: hardened_ml_pipeline
+    answers: {release_style: shadow, model_promotion_gate: partial}
+    expect:
+      open: [unsafe_model_release]
+
+  - id: single_provider_api
+    name: Production feature on one hosted model, no fallback or retirement process
+    answers:
+      <<: *base_llm
+      failover: "no"
+      decommissioning: "no"
+      inventory: "no"
+      criticality: high
+    expect:
+      open: [ai_availability_failure, orphaned_ai_assets, untracked_ai_components]
+
+  - id: multi_tenant_rag
+    name: Multi-tenant RAG with a shared, unfiltered index
+    answers:
+      <<: *base_llm
+      caps: [rag]
+      exposure: public
+      multi_tenant: "yes"
+      rag_sources: [users]
+      rag_permissions: "no"
+      rag_tenants: shared_open
+      rag_ingest_scan: "no"
+      vector_access: "yes"
+      injection_guard: "no"
+      output_dlp: "no"
+      serving_isolation: "no"
+      platform_access: least_privilege
+    expect:
+      open: [rag_poisoning, cross_tenant_leak, rag_authz_bypass, indirect_prompt_injection, shared_inference_leakage]
+      chains: [cross_tenant_attack, rag_poison_to_leak]
+
+  - id: memory_multi_agent
+    name: Multi-agent system with shared memory and weak approvals
+    answers:
+      <<: *base_llm
+      caps: [agent]
+      untrusted_content: [web]
+      injection_guard: "no"
+      tools: [read, write, browse]
+      approval: some
+      approval_quality: "no"
+      agent_identity: shared_admin
+      sandbox: isolated
+      egress_control: "yes"
+      memory: shared
+      memory_controls: "no"
+      agent_limits: "no"
+      plan_review: "no"
+      multi_agent: "yes"
+      inter_agent_auth: "no"
+    expect:
+      open: [memory_poisoning, inter_agent_spoofing, approval_fatigue, excessive_agency, runaway_agent]
+      chains: [persistent_hijack, multi_agent_escalation]
+
+  - id: open_plugin_harness
+    name: Agent framework that loads anyone's plugins
+    answers:
+      <<: *base_llm
+      caps: [harness]
+      inventory: "no"
+      harness_kind: [framework]
+      harness_autoapprove: default_on
+      harness_untrusted: "no"
+      harness_secrets: full
+      harness_plugins: anyone
+      harness_audit: "yes"
+      sandbox: host
+    expect:
+      open: [harness_extension_supply_chain, unsafe_code_execution, harness_credential_exposure, framework_insecure_defaults]
+      chains: [extension_to_takeover]
+
+  - id: ungrounded_qa
+    name: Policy Q&A bot whose answers users act on
+    answers:
+      <<: *base_llm
+      factual_reliance: "yes"
+      grounding: "no"
+    expect:
+      open: [misinformation]
+
+  - id: credit_scoring
+    name: Credit-scoring model returning raw scores via a partner API
+    answers:
+      <<: *base_ml
+      exposure: partners
+      data: [personal, financial]
+      decisions: significant
+      sector: [finance]
+      jurisdictions: [eu]
+      api_outputs: raw
+      query_monitoring: "no"
+      rate_limits: "no"
+      adv_testing: "no"
+      privacy_training: "no"
+      unlearning: "no"
+      explainability: "no"
+      fairness_testing: partial
+    expect:
+      open: [model_extraction, adversarial_evasion, model_inversion, membership_inference, erasure_gap, opaque_decisions, unfair_outcomes]
+      chains: [extract_then_evade, privacy_breach_unremediable]
+      absent: [direct_prompt_injection, harmful_content]
+      hidden_sections: [llm, agent]
+
+  - id: graph_fraud_rings
+    name: Graph model for fraud-ring detection
+    extends: hardened_ml_pipeline
+    answers: {ml_task: [fraud, graph], adv_testing: "no", data_validation: partial}
+    expect:
+      open: [adversarial_evasion, data_poisoning]
+
+  - id: distilled_model
+    name: Small model distilled from a commercial teacher model
+    extends: hardened_ml_pipeline
+    answers: {training_setup: [distillation], data_licensing: "no"}
+    expect:
+      open: [ip_regurgitation]
+
+  - id: unknown_controls_chatbot
+    name: Public chatbot where the team doesn't know its controls yet
+    answers:
+      caps: [llm]
+      exposure: public
+      multi_tenant: "no"
+      auth: per_user
+      data: [personal]
+      decisions: none
+      sector: [general]
+      criticality: moderate
+      jurisdictions: [us]
+      stage: pilot
+      model_origin: [hosted_api]
+      hosting: [aws]
+      secrets: vault
+      untrusted_content: [none]
+      output_sinks: [text]
+      prompt_secrets: nothing_sensitive
+      factual_reliance: "no"
+      injection_guard: unsure
+      output_dlp: unsure
+      content_safety: unsure
+    expect:
+      unverified: [direct_prompt_injection, sensitive_info_disclosure, harmful_content]
+
+  - id: idea_stage_prototype
+    name: Idea-stage prototype (operational risks should not apply yet)
+    extends: hardened_ml_pipeline
+    answers: {stage: idea}
+    expect:
+      absent: [unsafe_model_release, ai_availability_failure, orphaned_ai_assets, no_ai_incident_path, pipeline_compromise]
+
+  - id: community_model_finetune
+    name: Fine-tuning a community model from a public hub with a loose registry
+    extends: rlhf_assistant
+    answers: {pretrained_source: unverified, inventory: "no", artifact_integrity: "no", cicd_security: partial, preference_data: "no"}
+    expect:
+      open: [unsafe_model_artifacts, artifact_tampering, untracked_ai_components]
+      absent: [preference_poisoning]
+      chains: [poisoned_model_to_production]
+
+  # ── v3.1 scenarios ──────────────────────────────────────────────────────
+  - id: feature_store_platform
+    name: Credit and fraud models sharing a feature store
+    extends: hardened_ml_pipeline
+    answers: {ml_task: [fraud], feature_store: "yes", feature_store_access: "no", platform_access: broad, multi_tenant: "yes"}
+    expect:
+      open: [feature_store_compromise, ml_platform_exposure]
+      blocked: [poison_then_evade]   # adversarial testing and drift monitoring are in place
+      hidden_sections: [llm, agent, mcp]
+
+  - id: synthetic_loop_vision
+    name: Vision model retrained on its own synthetic augmentations
+    extends: hardened_ml_pipeline
+    answers: {ml_task: [cv], train_data_sources: [internal, synthetic], retrain_feedback: "yes", synthetic_data_controls: "no", data_validation: partial}
+    expect:
+      open: [synthetic_data_feedback, data_poisoning]
+
+  - id: online_learning_recsys
+    name: Recommender that learns online from clicks
+    extends: hardened_ml_pipeline
+    answers: {ml_task: [recommendation], exposure: public, retrain_feedback: online, train_data_sources: [user_generated], shilling_controls: "no", data_validation: partial, drift_monitoring: partial}
+    expect:
+      open: [feedback_manipulation]
+      chains: [poison_then_evade]
+
+  - id: distributed_pretraining
+    name: Deep learning model pretrained across a multi-node GPU cluster
+    extends: hardened_ml_pipeline
+    answers: {ml_task: [nlp], training_setup: [distributed], training_cluster_security: "no", network_isolation: "no", platform_access: broad}
+    expect:
+      open: [distributed_training_compromise, ml_platform_exposure]
+      blocked: [platform_to_model_tampering]   # secrets and CI/CD are controlled, so step 2 is blocked
+
+  - id: voice_banking_assistant
+    name: Voice banking assistant with speaker verification
+    answers:
+      <<: *base_llm
+      caps: [llm, media_in]
+      exposure: public
+      data: [personal, financial]
+      sector: [finance]
+      jurisdictions: [eu]
+      voice_use: [voice_input, voice_auth]
+      liveness_detection: "no"
+      media_sanitize: partial
+      injection_guard: partial
+    expect:
+      open: [voice_spoofing, multimodal_injection, direct_prompt_injection]
+
+  - id: speech_transcription_service
+    name: Speech-to-text API (negative control for voice authentication)
+    answers:
+      <<: *base_llm
+      caps: [llm, media_in]
+      voice_use: [voice_input]
+      media_sanitize: "yes"
+    expect:
+      absent: [voice_spoofing]
+      mitigated: [multimodal_injection]
+
+  - id: lora_adapter_service
+    name: Open-weights LLM served with community LoRA adapters
+    answers:
+      <<: *base_llm
+      caps: [llm, train]
+      ml_task: [llm_finetune]
+      model_origin: [open_weights]
+      adapters: third_party
+      pretrained_source: partial
+      inventory: partial
+      train_data_sources: [internal]
+      data_validation: "yes"
+      retrain_feedback: "no"
+      labeling: none
+      training_setup: [centralised]
+      feature_store: "no"
+      artifact_integrity: "yes"
+      data_licensing: "yes"
+      alignment_regression: "yes"
+      api_outputs: label
+      query_monitoring: "yes"
+      adv_testing: "yes"
+      drift_monitoring: "yes"
+      model_conversion: "no"
+      release_style: canary
+      model_promotion_gate: "yes"
+      serving_isolation: "yes"
+      platform_access: least_privilege
+      preference_data: "no"
+    expect:
+      open: [unsafe_model_artifacts]
+
+  - id: guardrail_console_drift
+    name: Production chatbot whose guardrails are edited in a vendor console
+    answers:
+      <<: *base_llm
+      config_as_code: "no"
+      logging: partial
+    expect:
+      open: [ai_config_drift]
+
+  - id: unowned_ai_pilot
+    name: Public pilot with no intended-use policy or risk owner
+    answers:
+      <<: *base_llm
+      stage: pilot
+      exposure: public
+      decisions: assist
+      ai_use_policy: "no"
+      impact_assessment: "no"
+    expect:
+      open: [ungoverned_ai_use]
+
+  - id: model_serving_platform
+    name: Internal multi-model GPU serving platform
+    extends: hardened_ml_pipeline
+    answers: {ml_task: [cv], multi_tenant: "yes", exposure: internal, serving_isolation: "no", dependency_hygiene: "no", ai_gateway: "no", model_conversion: "yes", post_conversion_eval: partial}
+    expect:
+      open: [vulnerable_ai_stack, conversion_integrity]
+
+  - id: foundation_model_api_app
+    name: App built on a third-party foundation model via API, unpinned
+    answers:
+      <<: *base_llm
+      model_pinning: "no"
+      provider_data: "no"
+      llm_redteam: "no"
+      data: [personal]
+    expect:
+      open: [model_version_drift, provider_data_exposure]
+
+  - id: multimodal_doc_agent
+    name: Agent that reads uploaded PDFs and images and sends emails
+    answers:
+      <<: *base_llm
+      caps: [agent, media_in]
+      untrusted_content: [external_docs]
+      injection_guard: "no"
+      media_sanitize: "no"
+      voice_use: [none]
+      tools: [read, send]
+      approval: none
+      approval_quality: "no"
+      agent_identity: service_scoped
+      sandbox: isolated
+      egress_control: "no"
+      memory: none
+      agent_limits: "yes"
+      plan_review: partial
+      multi_agent: "no"
+    expect:
+      open: [multimodal_injection, agent_exfiltration, excessive_agency]
+      chains: [hijack_to_exfiltration]
+
+  - id: edge_vision_signed
+    name: Edge vision model with signed updates and protected weights (negative control)
+    answers:
+      <<: *base_ml
+      caps: [train, edge]
+      ml_task: [cv]
+      exposure: batch
+      edge_model_protect: "yes"
+      edge_updates: "yes"
+    expect:
+      mitigated: [on_device_model_theft, unsigned_updates]
+      absent: [direct_prompt_injection, voice_spoofing]
+
+  - id: vendor_image_api
+    name: Marketing image generator on a vendor API (no LLM or training questions)
+    answers:
+      caps: [genmedia]
+      exposure: public
+      multi_tenant: "no"
+      auth: per_user
+      data: [confidential]
+      decisions: none
+      sector: [general]
+      criticality: moderate
+      jurisdictions: [us]
+      stage: production
+      hosting: [vendor]
+      secrets: vault
+      likeness: open
+      provenance: "no"
+      voice_use: [none]
+    expect:
+      open: [deepfake_abuse, missing_provenance]
+      chains: [deepfake_fraud]
+      hidden_sections: [llm, training, agent]

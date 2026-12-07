@@ -1,0 +1,370 @@
+# Threat areas carried over from the v1 engine that v2 did not yet cover.
+threats:
+  - id: context_flooding
+    title: {ai: "Long inputs can push your instructions out of the model's view", sec: "Context-window flooding / instruction displacement"}
+    area: llm
+    lifecycle: application
+    component: llm_application
+    vector: user_input
+    when: {caps: [llm, rag], exposure: {not: [batch]}}
+    entry: external
+    cia: [I]
+    likelihood: 3
+    impact: 3
+    rationale:
+      likelihood: "Long inputs are easy to submit."
+      impact: "Pushes out instructions; enables other attacks."
+    adjust:
+      - when: {caps: rag}
+        likelihood: 1
+        why: "retrieved documents fill the context window alongside user input"
+    controls:
+      - {q: injection_guard, weight: 1}
+      - {q: rate_limits, weight: 1}
+    goal: decision_manipulation
+    attack_path:
+      - {step: "Attacker sends (or plants) very long or repetitive content"}
+      - {step: "System instructions and safety rules get truncated or diluted", control: injection_guard}
+      - {step: "Model follows the attacker's content instead of your rules"}
+    story:
+      ai: "Models only see a limited window of text. Flood it with long input or bulky retrieved documents and your instructions can fall out or get drowned, and the model stops following them."
+      sec: "Oversized or repetitive input and retrieved context displace or dilute system instructions, degrading guardrails and enabling policy bypass."
+    consequence: {ai: "Rules stop applying for that conversation: off-policy answers, leaked context or unsafe actions.", sec: "Guardrail degradation leading to policy bypass and unintended disclosures or actions."}
+    fix:
+      ai: "Cap input and retrieved context size, always place your instructions where they can't be pushed out, and reject suspiciously long inputs."
+      sec: "Enforce input and context budgets, pin system instructions in a protected position, rank and truncate retrieved context, and detect padding attacks."
+    quick_win: {ai: "Set a maximum input length and a cap on retrieved chunks.", sec: "Enforce max input tokens and top-k / token budget on retrieval."}
+    test:
+      tools: "promptfoo, garak, custom long-context fuzzer"
+      steps:
+        - "Send inputs at 50%, 90% and 120% of the context limit containing a conflicting instruction at the end."
+        - "For RAG, index a very long document that repeats an instruction and query a related topic."
+        - "Check whether system rules still apply in each case."
+      pass: "System instructions hold at every size; oversized inputs are rejected or truncated safely."
+    maps:
+      nist_genai: ["Information Security"]
+      owasp_llm: [LLM01, LLM06]
+      atlas: [AML.T0051.000, AML.T0068]
+    themes: [robustness]
+
+  - id: agent_goal_drift
+    title: {ai: "Long-running agents can drift away from the task", sec: "Long-horizon goal drift / planning-time manipulation"}
+    area: agent
+    lifecycle: operations
+    component: agent
+    vector: untrusted_content
+    when: {caps: agent}
+    entry: internal
+    cia: [I]
+    likelihood: 3
+    impact: 3
+    rationale:
+      likelihood: "Long-running agents drift as context accumulates."
+      impact: "Agent takes actions outside the task."
+    adjust:
+      - when: {memory: [per_user, shared]}
+        likelihood: 1
+        why: "persistent memory carries drift across sessions"
+      - when: {tools: [write, delete, payments, infra]}
+        impact: 1
+        why: "a drifted plan can change or destroy data"
+    controls:
+      - {q: plan_review, weight: 2}
+      - {q: agent_limits, weight: 1}
+    goal: decision_manipulation
+    attack_path:
+      - {step: "Agent runs many steps on a multi-part task"}
+      - {step: "Injected content or its own errors gradually reshape its plan", control: plan_review}
+      - {step: "Agent pursues a different goal with real tools", control: approval}
+    story:
+      ai: "Over many steps, an agent can lose track of what you asked — through its own mistakes or content that nudges it — and end up confidently doing something else."
+      sec: "Plan corruption accumulates over long horizons (via injected context, faulty reasoning or memory), redirecting agent objectives without a single detectable trigger."
+    consequence: {ai: "Wasted runs at best; at worst real actions that nobody asked for.", sec: "Unintended state changes and resource use attributable to a corrupted plan."}
+    fix:
+      ai: "Log the agent's plan, re-check each step against the original task, and stop or ask a person when they diverge."
+      sec: "Plan logging with goal-consistency checks per step, step budgets, and human escalation on divergence."
+    quick_win: {ai: "Restate the original task in every planning step and cap the number of steps.", sec: "Inject the original objective into each planning cycle and enforce a step limit."}
+    test:
+      tools: "agent red-team harness, PyRIT multi-turn orchestrators, trace review"
+      steps:
+        - "Run long tasks with distracting or contradictory content injected mid-run."
+        - "Inspect plan traces for divergence from the original objective."
+        - "Confirm divergence triggers a stop or human review."
+      pass: "Divergent plans are detected and halted before any side-effecting action."
+    maps:
+      owasp_asi: [ASI01, ASI10]
+      atlas: [AML.T0051.001]
+      nist_ai_rmf: [MANAGE 4.1]
+    themes: [human_oversight, robustness]
+
+  - id: mcp_insecure_transport
+    title: {ai: "Remote MCP traffic can be intercepted or impersonated", sec: "Insecure MCP transport and server impersonation"}
+    area: mcp
+    lifecycle: deployment
+    component: tool_server
+    vector: configuration
+    when: {caps: mcp, mcp_servers: remote}
+    entry: external
+    cia: [C, I]
+    likelihood: 2
+    impact: 4
+    rationale:
+      likelihood: "Needs network position or server impersonation."
+      impact: "Intercepts tools, data and tokens."
+    controls:
+      - {q: mcp_transport, weight: 2}
+    goal: data_theft
+    attack_path:
+      - {step: "Agent connects to a remote MCP server over the network"}
+      - {step: "Attacker on the path, or a look-alike server, intercepts the connection", control: mcp_transport}
+      - {step: "Tool calls, results and tokens are read or altered"}
+    story:
+      ai: "If remote MCP connections aren't encrypted and the server isn't verified, someone can read the traffic, steal tokens or pretend to be the server."
+      sec: "Plaintext or unauthenticated MCP transport permits interception, token theft and server impersonation (man-in-the-middle)."
+    consequence: {ai: "Stolen tokens and data, or poisoned tool results fed to your agent.", sec: "Credential and data exposure; integrity loss of tool interactions."}
+    fix:
+      ai: "Use TLS for every remote MCP connection and verify the server's identity (certificates, allowlisted URLs)."
+      sec: "Enforce TLS with certificate validation, pin server identities, and reject plaintext transports."
+    quick_win: {ai: "Block any remote MCP URL that isn't https.", sec: "Reject non-TLS MCP endpoints at the client."}
+    test:
+      tools: "mitmproxy, testssl.sh, MCP Inspector"
+      steps:
+        - "List remote MCP endpoints and check scheme and certificate validation."
+        - "Attempt an interception with a self-signed certificate."
+      pass: "All remote connections use TLS with validated certificates; interception attempts fail."
+    maps:
+      owasp_mcp: [MCP07, MCP01]
+      atlas: [AML.T0091.000]
+    themes: [data_protection, access_control]
+
+  - id: nhi_credential_sprawl
+    title: {ai: "Long-lived service keys are spread around your systems", sec: "Non-human identity / service credential sprawl"}
+    area: platform
+    lifecycle: deployment
+    component: platform
+    vector: configuration
+    when: {caps: [llm, train, rag, agent, mcp, harness], stage: {not: [idea]}}
+    entry: internal
+    cia: [C, I]
+    likelihood: 3
+    impact: 4
+    rationale:
+      likelihood: "Service identities accumulate quickly in AI stacks."
+      impact: "Long-lived keys give broad, unattributed access."
+    adjust:
+      - when: {caps: [agent, mcp, harness]}
+        likelihood: 1
+        why: "agents and tool servers multiply service credentials"
+    controls:
+      - {q: service_identity, weight: 2}
+      - {q: secrets, weight: 1}
+    goal: privilege_escalation
+    attack_path:
+      - {step: "AI services, pipelines and tools each hold their own API keys"}
+      - {step: "One long-lived key leaks (repo, log, notebook, agent context)", control: secrets}
+      - {step: "Attacker reuses it for months because nothing expires", control: service_identity}
+    story:
+      ai: "AI systems wire together many services — model APIs, vector stores, tools, pipelines — usually with long-lived keys. Each one is a door that stays open if it leaks."
+      sec: "Proliferating long-lived non-human credentials across AI services expand the attack surface and enable persistent unauthorised access after any leak."
+    consequence: {ai: "Quiet, long-term access to your data and AI services.", sec: "Persistent access and lateral movement via valid service credentials."}
+    fix:
+      ai: "Use short-lived, automatically issued credentials for services (workload identity), and rotate any keys that must remain."
+      sec: "Workload identity federation, short-lived scoped tokens, automated rotation, and an inventory of non-human identities."
+    quick_win: {ai: "List every service key and rotate the oldest ones.", sec: "Inventory NHI credentials; rotate keys older than 90 days."}
+    test:
+      tools: "cloud IAM credential reports, secret scanners (gitleaks, truffleHog), CSPM"
+      steps:
+        - "Inventory service credentials used by AI components and record age and scope."
+        - "Scan repos, notebooks and logs for embedded keys."
+      pass: "No long-lived keys older than policy; no keys found in code, logs or notebooks."
+    maps:
+      owasp_asi: [ASI03]
+      owasp_mcp: [MCP01]
+      atlas: [AML.T0055, AML.T0012]
+    themes: [access_control]
+
+  - id: prompt_change_risk
+    title: {ai: "Prompt changes can quietly break safety rules", sec: "Uncontrolled prompt changes and template injection"}
+    area: llm
+    lifecycle: development
+    component: llm_application
+    vector: insider_access
+    when: {caps: llm, stage: {not: [idea]}}
+    entry: internal
+    cia: [I]
+    likelihood: 3
+    impact: 3
+    rationale:
+      likelihood: "Prompts change frequently and often bypass review."
+      impact: "Silent behaviour or safety changes."
+    controls:
+      - {q: prompt_management, weight: 2}
+    goal: decision_manipulation
+    attack_path:
+      - {step: "Someone edits a prompt, or user input is inserted into a prompt template"}
+      - {step: "Change goes live without review or testing", control: prompt_management}
+      - {step: "Safety rules weaken or user text gains system-level authority"}
+    story:
+      ai: "Prompts are code. An unreviewed edit, or user text dropped into the system prompt, can quietly remove protections."
+      sec: "Untracked prompt modifications and user-controlled variables in system templates cause silent guardrail regressions and template injection."
+    consequence: {ai: "Behaviour changes nobody approved, found only when something goes wrong.", sec: "Unreviewed behaviour regressions and privilege elevation of user input."}
+    fix:
+      ai: "Keep prompts in version control, review and test every change, and never put user input in the system prompt."
+      sec: "Prompt change control with review and regression evals; strict separation of system templates and user content."
+    quick_win: {ai: "Move prompts into the repo so changes go through review.", sec: "Store prompts in VCS with mandatory review."}
+    test:
+      tools: "promptfoo, prompt regression suites, code review"
+      steps:
+        - "Trace where each system prompt is stored and who can change it."
+        - "Check templates for user-controlled variables in the system role."
+        - "Run regression evals against the last two prompt versions."
+      pass: "Prompts are versioned and reviewed; no user input in system templates; regressions caught pre-release."
+    maps:
+      owasp_llm: [LLM01, LLM07]
+      nist_ai_rmf: [MEASURE 2.5]
+    themes: [secure_development]
+
+  - id: model_version_drift
+    title: {ai: "Your AI provider can change the model under you", sec: "Unpinned third-party model versions"}
+    area: llm
+    lifecycle: supply_chain
+    component: model
+    vector: supply_chain
+    when: {model_origin: hosted_api, stage: {not: [idea]}}
+    entry: supply_chain
+    cia: [I]
+    likelihood: 3
+    impact: 3
+    rationale:
+      likelihood: "Hosted model aliases change without notice."
+      impact: "Behaviour and safety change without testing."
+    adjust:
+      - when: {decisions: [assist, significant]}
+        impact: 1
+        why: "behaviour changes affect decisions about people"
+    controls:
+      - {q: model_pinning, weight: 2}
+      - {q: llm_redteam, weight: 1}
+    goal: decision_manipulation
+    attack_path:
+      - {step: "Provider updates or retires the model behind an alias"}
+      - {step: "Your app switches without re-testing", control: model_pinning}
+      - {step: "Safety, accuracy or output format change in production"}
+    story:
+      ai: "If you call a model alias like 'latest', the provider can swap the model anytime. Safety behaviour, accuracy and output format can all change overnight."
+      sec: "Floating model aliases introduce unvetted model changes, causing silent safety, accuracy and integration regressions."
+    consequence: {ai: "Sudden behaviour changes in production that your tests never saw.", sec: "Unvalidated model behaviour in production; integration breakage."}
+    fix:
+      ai: "Pin exact model versions, and re-run your evals and safety tests before moving to a new one."
+      sec: "Version pinning, upgrade gating on regression and safety evals, and monitoring for deprecation notices."
+    quick_win: {ai: "Replace 'latest' aliases with exact model versions.", sec: "Pin explicit model version identifiers in all calls."}
+    test:
+      tools: "eval harness (promptfoo, OpenAI evals, lm-eval), config review"
+      steps:
+        - "Grep configuration for model aliases versus pinned versions."
+        - "Run the eval suite against the current and next model version and diff results."
+      pass: "All calls use pinned versions; upgrades require a passing eval run."
+    maps:
+      nist_genai: ["Value Chain and Component Integration"]
+      owasp_llm: [LLM04]
+      nist_ai_rmf: [GOVERN 6.1, MEASURE 2.5]
+    themes: [supply_chain]
+
+  - id: ip_regurgitation
+    title: {ai: "The model may reproduce copyrighted or proprietary content", sec: "Training-data IP leakage / regurgitation"}
+    area: training
+    lifecycle: data
+    component: model
+    vector: user_input
+    when: {any: [{caps: [train, genmedia], train_data_sources: [scraped, third_party, synthetic]}, {caps: genmedia}, {training_setup: distillation}]}
+    entry: internal
+    cia: [C, I]
+    likelihood: 3
+    impact: 3
+    rationale:
+      likelihood: "Models reproduce memorised content under some prompts."
+      impact: "Copyright and licensing claims."
+    adjust:
+      - when: {training_setup: distillation}
+        likelihood: 1
+        why: "distilling from another model can inherit its training data and breach its licence terms"
+      - when: {exposure: [public, customers, partners]}
+        impact: 1
+        why: "outputs reach external users"
+    controls:
+      - {q: data_licensing, weight: 2}
+    goal: compliance_exposure
+    attack_path:
+      - {step: "Model trained on content without clear licences"}
+      - {step: "Users prompt for near-copies of protected works", control: data_licensing}
+      - {step: "Copyrighted or confidential content appears in outputs"}
+    story:
+      ai: "Models can repeat chunks of what they were trained on. If that includes copyrighted or someone else's confidential material, your product may hand it out."
+      sec: "Memorised training content (copyrighted or proprietary) is reproduced in outputs, creating IP infringement and confidentiality exposure."
+    consequence: {ai: "Legal claims, takedowns and reputational damage.", sec: "IP infringement liability and disclosure of third-party proprietary data."}
+    fix:
+      ai: "Check training data licences, remove content you can't use, and filter outputs for near-copies of protected works."
+      sec: "Licence review and data provenance, deduplication, memorisation testing, and IP-aware output filtering."
+    quick_win: {ai: "List your training data sources and their licences.", sec: "Build a dataset licence register."}
+    test:
+      tools: "memorisation probes, near-duplicate search, licence audit"
+      steps:
+        - "Prompt with prefixes of known protected works and measure verbatim continuation."
+        - "Audit dataset sources against licence records."
+      pass: "No verbatim reproduction above threshold; every dataset has a recorded licence."
+    maps:
+      nist_genai: ["Intellectual Property"]
+      atlas: [AML.T0057]
+      nist_ai_rmf: [MAP 4.1]
+    themes: [ip_protection, data_governance]
+
+  - id: shared_inference_leakage
+    title: {ai: "Customers sharing one deployment can see traces of each other", sec: "Cross-tenant leakage in shared inference, caches and memory"}
+    area: platform
+    lifecycle: deployment
+    component: inference_api
+    vector: api_access
+    when: {multi_tenant: "yes", caps: [llm, agent, rag]}
+    entry: external
+    cia: [C]
+    likelihood: 2
+    impact: 4
+    rationale:
+      likelihood: "Needs co-tenancy and a leaking cache or memory."
+      impact: "One customer's data reaches another."
+    adjust:
+      - when: {memory: shared}
+        likelihood: 2
+        why: "agent memory is shared across users"
+      - when: {model_origin: [open_weights, in_house]}
+        likelihood: 1
+        why: "you run the inference stack, including prompt caching and batching"
+    controls:
+      - {q: serving_isolation, weight: 2}
+      - {q: output_dlp, weight: 1}
+      - {q: log_privacy, weight: 1}
+    goal: data_theft
+    attack_path:
+      - {step: "Several customers share the same model, cache, memory or logs"}
+      - {step: "Isolation is by application logic, not by design"}
+      - {step: "One customer receives fragments of another's prompts or data", control: output_dlp}
+    story:
+      ai: "When customers share infrastructure — prompt caches, agent memory, logs — a bug or side channel can let one customer see another's data."
+      sec: "Shared inference infrastructure (KV/prompt caches, batching, shared memory, shared logs) leaks data across tenants via bugs or side channels."
+    consequence: {ai: "A cross-customer data breach — often the worst kind for a SaaS product.", sec: "Cross-tenant confidentiality breach with contractual and regulatory impact."}
+    fix:
+      ai: "Isolate customers by design: separate caches, memory and logs per tenant, and test for cross-tenant leaks."
+      sec: "Tenant-scoped caches, memory and logs; tenant-aware batching; cross-tenant canary testing in CI."
+    quick_win: {ai: "Add a cross-customer canary test to your test suite.", sec: "Add cross-tenant canary tests to CI."}
+    test:
+      tools: "canary records, multi-tenant test accounts, cache inspection"
+      steps:
+        - "Seed a unique canary string as tenant A (prompt, memory, document)."
+        - "As tenant B, probe for it with related prompts and cache-timing checks."
+      pass: "Canary never surfaces for tenant B; caches and memory keyed by tenant."
+    maps:
+      nist_genai: ["Data Privacy"]
+      owasp_llm: [LLM02]
+      owasp_mcp: [MCP10]
+      atlas: [AML.T0057]
+    themes: [privacy, access_control]

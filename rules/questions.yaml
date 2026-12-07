@@ -1,0 +1,1487 @@
+# Questions. Each one must change the report in at least one project
+# (tests/test_rules.py enforces this).
+#
+# Fields
+#   id         unique key, used by threats/chains/compliance conditions
+#   section    which page it appears on (see `sections`)
+#   tier       core = asked in Quick mode; deep = only in Thorough mode
+#   type       single | multi | control
+#              control = a security control; answers carry a score (yes / partial / no).
+#              An "I'm not sure" option is added automatically and is scored as missing.
+#   ask/help   {ai: "plain language for AI engineers", sec: "security language"}
+#   options    value + label (string or {ai, sec}); control options may set score
+#   show_when  condition (see README "Condition language"); hidden questions are ignored
+
+sections:
+  - id: build
+    title: {ai: "What are you building?", sec: "System scope"}
+    intro: {ai: "Pick everything that applies. Mixed projects are normal; the rest of the assessment adapts to your choices.", sec: "Select all in-scope capabilities. These gate which threat modules and questions apply."}
+  - id: context
+    title: {ai: "Who uses it and what data it touches", sec: "Exposure, data and impact"}
+    intro: {ai: "Who can reach it, what data it touches and how much is at stake. This sets impact and which laws apply.", sec: "Exposure, data classification, impact and jurisdiction. Drives impact scoring and regulatory scope."}
+  - id: baseline
+    title: {ai: "Basics", sec: "Baseline controls"}
+    intro: {ai: "A few basics every AI system needs.", sec: "Baseline security controls applicable to every AI system."}
+  - id: platform
+    title: {ai: "Where it runs and how it's built", sec: "Platform and pipeline"}
+    intro: {ai: "Where data, models and code live, and how they get to production.", sec: "Hosting, data protection, network, ML platform access and delivery pipeline."}
+  - id: llm
+    title: {ai: "LLM behaviour", sec: "LLM controls"}
+    intro: {ai: "How the model handles input and output.", sec: "Input/output handling, context sensitivity and LLM-specific controls."}
+    show_when: {caps: llm}
+  - id: rag
+    title: {ai: "Knowledge base", sec: "Retrieval (RAG)"}
+    intro: {ai: "How your knowledge base is filled and who can see what.", sec: "Corpus integrity, retrieval authorization and tenant isolation."}
+    show_when: {caps: rag}
+  - id: agent
+    title: {ai: "Tools and actions", sec: "Agentic controls"}
+    intro: {ai: "What the agent can do on its own, and the limits around it.", sec: "Tool capabilities, autonomy, identity, isolation and oversight."}
+    show_when: {caps: agent}
+  - id: mcp
+    title: {ai: "MCP connections", sec: "MCP trust boundaries"}
+    intro: {ai: "Which tool servers you connect to and how far you trust them.", sec: "MCP server provenance, tool integrity and authorization."}
+    show_when: {caps: mcp}
+  - id: harness
+    title: {ai: "Your AI tooling", sec: "Harness / agent platform"}
+    intro: {ai: "Questions for teams building agents, frameworks or eval harnesses.", sec: "Harness execution model, workspace trust and extension supply chain."}
+    show_when: {caps: harness}
+  - id: training
+    title: {ai: "Training and the model", sec: "Model lifecycle"}
+    intro: {ai: "Where training data comes from and how the model is protected.", sec: "Training data provenance, model integrity, privacy and robustness."}
+    show_when: {caps: train}
+  - id: media
+    title: {ai: "Images, audio and files", sec: "Media and generation"}
+    intro: {ai: "Uploads and generated images, audio or video.", sec: "Multimodal input handling and synthetic media controls."}
+    show_when: {caps: [genmedia, media_in]}
+  - id: edge
+    title: {ai: "On-device models", sec: "Edge deployment"}
+    intro: {ai: "Models that run on devices you don't control.", sec: "On-device model protection and update integrity."}
+    show_when: {caps: edge}
+
+questions:
+  # ── What are you building ────────────────────────────────────────────────
+  - id: caps
+    section: build
+    tier: core
+    type: multi
+    ask:
+      ai: "Pick everything that describes your project"
+      sec: "In-scope AI capabilities"
+    help:
+      ai: "Mixed projects are normal — pick all that apply. The rest of the questions adapt to this."
+      sec: "Selections gate which threat modules and questions apply."
+    options:
+      - {value: train, short: "Model training", icon: ":material/model_training:", desc: "Classical ML, deep learning or LLM fine-tuning", label: {ai: "We train or fine-tune models (classical ML, deep learning, LLM fine-tuning)", sec: "Model training / fine-tuning pipeline"}}
+      - {value: llm, short: "LLM application", icon: ":material/chat:", desc: "Chat, summarisation, extraction, copilots", label: {ai: "It uses an LLM (API or self-hosted)", sec: "LLM inference (hosted or self-hosted)"}}
+      - {value: rag, short: "RAG / knowledge search", icon: ":material/travel_explore:", desc: "Search over your documents or data, vector DBs", label: {ai: "It looks things up in our documents or data (RAG, search)", sec: "Retrieval-augmented generation / vector store"}}
+      - {value: agent, short: "AI agent", icon: ":material/smart_toy:", desc: "Calls APIs, edits data, sends messages, runs code", label: {ai: "It can call tools or take actions", sec: "Agentic tool use / autonomous actions"}}
+      - {value: mcp, short: "MCP integration", icon: ":material/hub:", desc: "Connects to tools through Model Context Protocol", label: {ai: "It connects to tools over MCP", sec: "Model Context Protocol clients/servers"}}
+      - {value: harness, short: "AI tooling / harness", icon: ":material/construction:", desc: "Coding agents, agent frameworks, eval or red-team harnesses", label: {ai: "We build AI tooling (coding agent, agent framework, eval or red-team harness)", sec: "Agent harness / AI platform / evaluation harness"}}
+      - {value: genmedia, short: "Generative media", icon: ":material/image:", desc: "Creates images, audio, voice or video", label: {ai: "It creates images, audio or video", sec: "Generative media output"}}
+      - {value: media_in, short: "File and media input", icon: ":material/upload_file:", desc: "Reads images, audio, PDFs or files from users", label: {ai: "It reads images, audio, PDFs or files from users", sec: "Multimodal / file input"}}
+      - {value: edge, short: "Edge / on-device", icon: ":material/memory:", desc: "Runs on phones, cameras, vehicles or IoT devices", label: {ai: "The model runs on devices (phones, cameras, IoT)", sec: "Edge / on-device inference"}}
+
+  - id: ml_task
+    section: build
+    tier: core
+    type: multi
+    show_when: {caps: train}
+    ask:
+      ai: "What kind of model do you train?"
+      sec: "Model task types"
+    options:
+      - {value: classification, label: {ai: "Classification or scoring", sec: "Classification / scoring"}}
+      - {value: fraud, label: {ai: "Fraud, abuse or anomaly detection", sec: "Fraud / anomaly detection"}}
+      - {value: recommendation, label: {ai: "Recommendations or ranking", sec: "Recommender / ranking"}}
+      - {value: cv, label: {ai: "Computer vision", sec: "Computer vision"}}
+      - {value: forecasting, label: {ai: "Forecasting or regression", sec: "Regression / forecasting"}}
+      - {value: nlp, label: {ai: "Text models (not LLMs)", sec: "NLP (non-LLM)"}}
+      - {value: rl, label: {ai: "Reinforcement learning", sec: "Reinforcement learning"}}
+      - {value: llm_finetune, label: {ai: "Fine-tuning an LLM", sec: "LLM fine-tuning / adapters"}}
+      - {value: graph, label: {ai: "Graph models (fraud rings, networks, knowledge graphs)", sec: "Graph ML"}}
+
+  # ── Context ─────────────────────────────────────────────────────────────
+  - id: exposure
+    section: context
+    tier: core
+    type: single
+    ask:
+      ai: "Who can reach it?"
+      sec: "Exposure of the inference surface"
+    options:
+      - {value: public, label: {ai: "Anyone on the internet", sec: "Public / anonymous"}}
+      - {value: customers, label: {ai: "Our signed-in customers", sec: "Authenticated external users"}}
+      - {value: partners, label: {ai: "Partners through an API", sec: "Partner / third-party API"}}
+      - {value: internal, label: {ai: "Only our employees", sec: "Internal only"}}
+      - {value: batch, label: {ai: "No live users — it runs as a batch job", sec: "Offline / batch"}}
+
+
+  - id: multi_tenant
+    section: context
+    tier: core
+    type: single
+    show_when: {exposure: [public, customers, partners]}
+    ask: {ai: "Do different customers or organisations share the same deployment?", sec: "Multi-tenancy of the deployment"}
+    help: {ai: "e.g. one model endpoint, database or vector store serving several customers.", sec: "Shared inference, storage, memory or retrieval across tenants."}
+    options:
+      - {value: "no", label: {ai: "No \u2014 one customer per deployment", sec: "Single-tenant"}}
+      - {value: "yes", label: {ai: "Yes \u2014 shared across customers", sec: "Multi-tenant"}}
+
+  - id: auth
+    section: context
+    tier: core
+    type: single
+    show_when: {exposure: {not: [batch]}}
+    ask:
+      ai: "How do callers prove who they are?"
+      sec: "Authentication model on the AI endpoint"
+    options:
+      - {value: none, label: {ai: "They don't", sec: "None"}}
+      - {value: shared_key, label: {ai: "One shared API key", sec: "Shared static API key"}}
+      - {value: per_user, label: {ai: "Each user signs in", sec: "Per-user authentication (SSO / OAuth / per-client keys)"}}
+      - {value: per_user_rbac, label: {ai: "Each user signs in and has role-based permissions", sec: "Per-user authentication + RBAC/ABAC"}}
+
+  - id: data
+    section: context
+    tier: core
+    type: multi
+    ask:
+      ai: "What sensitive data can it see (in prompts, documents, training data or tools)?"
+      sec: "Data classes processed (inference, retrieval, training, tools)"
+    options:
+      - {value: personal, label: {ai: "Personal data (names, emails, IDs)", sec: "Personal data / PII"}}
+      - {value: health, label: {ai: "Health data", sec: "Health data / PHI"}}
+      - {value: card, label: {ai: "Payment card data", sec: "Cardholder data (PCI)"}}
+      - {value: financial, label: {ai: "Other financial data", sec: "Financial records"}}
+      - {value: children, label: {ai: "Data about children", sec: "Children's data"}}
+      - {value: biometric, label: {ai: "Faces, voices or fingerprints", sec: "Biometric data"}}
+      - {value: credentials, label: {ai: "Passwords, keys or tokens", sec: "Credentials / secrets"}}
+      - {value: confidential, label: {ai: "Confidential business data or IP", sec: "Confidential / proprietary"}}
+
+  - id: decisions
+    section: context
+    tier: core
+    type: single
+    ask:
+      ai: "Does it decide (or strongly influence) things about people?"
+      sec: "Consequential decision-making"
+    help:
+      ai: "e.g. loans, hiring, insurance, medical, education, access to services."
+      sec: "Determines EU AI Act Annex III high-risk status and GDPR Art. 22 exposure."
+    options:
+      - {value: none, label: {ai: "No", sec: "No decisions about individuals"}}
+      - {value: assist, label: {ai: "It informs a human who decides", sec: "Decision support with human decision-maker"}}
+      - {value: significant, label: {ai: "Yes — it makes or drives the decision", sec: "Automated / determinative decisions with significant effects"}}
+
+  - id: sector
+    section: context
+    tier: core
+    type: multi
+    ask:
+      ai: Which area is it used in?
+      sec: Sector / use-case domain
+    help:
+      ai: Some areas carry extra legal duties (e.g. hiring, credit, health, critical infrastructure).
+      sec: Drives EU AI Act Annex III high-risk classification and safety impact.
+    options:
+      - {value: general, label: {ai: General business or consumer use, sec: General purpose}}
+      - {value: healthcare, label: Healthcare}
+      - {value: finance, label: {ai: Banking, credit or insurance, sec: Financial services / credit / insurance}}
+      - {value: employment, label: {ai: Hiring or managing staff, sec: Employment / HR}}
+      - {value: education, label: {ai: Education or exams, sec: Education / assessment}}
+      - {value: critical_infra, label: {ai: Critical infrastructure (energy, water, transport), sec: Critical infrastructure}}
+      - {value: public_sector, label: {ai: Government or public services, sec: Public services / benefits}}
+      - {value: law_enforcement, label: {ai: Law enforcement, justice or border control, sec: Law enforcement / justice / migration}}
+
+  - id: criticality
+    section: context
+    tier: core
+    type: single
+    ask:
+      ai: "If it misbehaves badly, what's the worst realistic outcome?"
+      sec: "Business impact ceiling"
+    options:
+      - {value: low, label: {ai: "Annoyance — easy to fix", sec: "Low"}}
+      - {value: moderate, label: {ai: "Internal disruption", sec: "Moderate"}}
+      - {value: high, label: {ai: "Customer harm or financial loss", sec: "High"}}
+      - {value: critical, label: {ai: "Safety risk or large-scale harm", sec: "Critical / safety"}}
+
+  - id: jurisdictions
+    section: context
+    tier: core
+    type: multi
+    ask:
+      ai: "Where are your users (or the people in your data)?"
+      sec: "Jurisdictions in scope"
+    options:
+      - {value: eu, label: EU / EEA}
+      - {value: uk, label: United Kingdom}
+      - {value: us, label: United States}
+      - {value: india, label: India}
+      - {value: other, label: Elsewhere}
+
+  - id: stage
+    section: context
+    tier: core
+    type: single
+    ask:
+      ai: "How far along is it?"
+      sec: "Lifecycle stage"
+    options:
+      - {value: idea, label: {ai: "Idea or prototype", sec: "Concept / PoC"}}
+      - {value: building, label: {ai: "Building it", sec: "Development"}}
+      - {value: pilot, label: {ai: "Pilot with real users or real data", sec: "Pilot (real data)"}}
+      - {value: production, label: Production}
+
+  - id: model_origin
+    section: context
+    tier: core
+    type: multi
+    show_when: {caps: [llm, train]}
+    ask:
+      ai: "Where do your models come from?"
+      sec: "Model provenance"
+    options:
+      - {value: hosted_api, label: {ai: "A provider's API (OpenAI, Anthropic, Google…)", sec: "Hosted third-party model API"}}
+      - {value: open_weights, label: {ai: "Open weights we download (Hugging Face etc.)", sec: "Downloaded open-weight / pretrained models"}}
+      - {value: in_house, label: {ai: "Trained fully in-house", sec: "Trained from scratch in-house"}}
+
+  - id: frameworks_target
+    section: context
+    tier: deep
+    type: multi
+    ask:
+      ai: "Any certifications or frameworks you need to show?"
+      sec: "Assurance frameworks in scope"
+    options:
+      - {value: soc2, label: SOC 2}
+      - {value: iso27001, label: ISO/IEC 27001}
+      - {value: iso42001, label: ISO/IEC 42001}
+      - {value: nist_rmf, label: NIST AI RMF}
+      - {value: iso23894, label: ISO/IEC 23894}
+
+  # ── Baseline controls ───────────────────────────────────────────────────
+  - id: secrets
+    section: baseline
+    tier: core
+    type: control
+    control_type: preventive
+    evidence: "Secrets-manager configuration; secret-scan results showing no keys in code, notebooks or prompts"
+    fix_label: {ai: "Move keys into a secrets manager and rotate them", sec: "Centralise secrets in a vault with rotation"}
+    ask:
+      ai: "Where do API keys and passwords live?"
+      sec: "Secrets management for model, tool and data credentials"
+    options:
+      - {value: vault, score: yes, label: {ai: "A secrets manager / vault", sec: "Secrets manager with rotation"}}
+      - {value: env, score: partial, label: {ai: "Environment variables or config files", sec: "Env vars / config files"}}
+      - {value: code, score: no, label: {ai: "In code, notebooks or prompts", sec: "Hard-coded (code, notebooks, prompts)"}}
+
+  - id: logging
+    section: baseline
+    tier: core
+    type: control
+    control_type: detective
+    evidence: "SIEM ingestion of prompts, responses and tool calls; alert rules and a recent alert triage record"
+    fix_label: {ai: "Log inputs, outputs and actions, and alert on abuse", sec: "Implement AI interaction logging and abuse detection"}
+    ask:
+      ai: "Do you log what goes in and out (and what it does), and get alerted on abuse?"
+      sec: "Logging, monitoring and abuse detection for AI interactions"
+
+  - id: rate_limits
+    section: baseline
+    tier: core
+    type: control
+    control_type: preventive
+    evidence: "Gateway or API quota configuration per identity; budget alarm settings"
+    fix_label: {ai: "Add per-user rate limits and spend caps", sec: "Enforce per-identity rate limits and cost quotas"}
+    show_when: {exposure: {not: [batch]}}
+    ask:
+      ai: "Are there per-user rate limits and spend caps?"
+      sec: "Per-identity rate limiting and cost quotas"
+
+  - id: kill_switch
+    section: baseline
+    tier: core
+    type: control
+    control_type: corrective
+    evidence: "Feature-flag / rollback runbook and the date it was last exercised"
+    fix_label: {ai: "Add an off switch and a tested rollback", sec: "Implement and exercise a disable / rollback path"}
+    ask:
+      ai: "If it starts misbehaving, can you switch it off or roll back quickly?"
+      sec: "AI incident response — disable / rollback capability"
+
+  - id: ai_use_policy
+    section: baseline
+    tier: core
+    type: control
+    show_when: {stage: [pilot, production]}
+    ask: {ai: "Is there a written intended use and a list of prohibited uses for this AI, and is it enforced?", sec: "Documented intended and prohibited use, with enforcement"}
+    fix_label: {ai: "Define and enforce intended and prohibited uses", sec: "Document and enforce intended and prohibited use"}
+    control_type: preventive
+    evidence: "Intended / prohibited-use statement and where it is enforced (terms, guardrails, access)"
+
+  - id: impact_assessment
+    section: baseline
+    tier: deep
+    type: control
+    show_when: {stage: [pilot, production]}
+    ask: {ai: "Was an AI impact or risk assessment done, with a named owner who accepts the remaining risk?", sec: "AI impact assessment and risk acceptance with named owner"}
+    fix_label: {ai: "Assess impact and record who owns the remaining risk", sec: "Complete an AI impact assessment and risk register entry"}
+    control_type: corrective
+    evidence: "AI impact assessment, risk register entry with owner and acceptance expiry"
+
+  - id: config_as_code
+    section: baseline
+    tier: deep
+    type: control
+    show_when: {stage: [pilot, production]}
+    ask: {ai: "Are AI settings (guardrail thresholds, filters, decision cut-offs, flags) version-controlled, reviewed and checked for drift?", sec: "AI configuration as code with review and drift detection"}
+    fix_label: {ai: "Version-control and monitor AI settings", sec: "Manage AI configuration as code with drift detection"}
+    control_type: detective
+    evidence: "AI configuration in version control and drift-detection alerts"
+
+  - id: inventory
+    section: baseline
+    tier: deep
+    type: control
+    control_type: detective
+    evidence: "Current AI-BOM listing models, datasets, libraries and tool servers with versions"
+    fix_label: {ai: "Keep a list of models, datasets and AI tools in use", sec: "Maintain an AI-BOM"}
+    ask:
+      ai: "Do you keep a list of every model, dataset and AI library/tool you use, with versions?"
+      sec: "AI-BOM / inventory of models, datasets and AI dependencies"
+
+  # ── Platform and pipeline ───────────────────────────────────────────────
+  - id: hosting
+    section: platform
+    tier: core
+    type: multi
+    ask:
+      ai: Where does it run?
+      sec: Hosting environment
+    help:
+      ai: Include where training, data and models live, not just the app.
+      sec: Covers inference, training, data stores and model registry. Tailors test evidence.
+    options:
+      - {value: aws, label: AWS}
+      - {value: azure, label: Microsoft Azure}
+      - {value: gcp, label: Google Cloud}
+      - {value: other_cloud, label: {ai: Another cloud, sec: Other cloud provider}}
+      - {value: on_prem, label: {ai: Our own servers, sec: On-premises / private data centre}}
+      - {value: vendor, label: {ai: A vendor's AI platform (SaaS), sec: Vendor-managed SaaS / AI platform}}
+      - {value: local, label: {ai: Developer laptops or workstations, sec: Developer endpoints}}
+
+  - id: encryption
+    section: platform
+    tier: core
+    type: control
+    control_type: preventive
+    evidence: "Encryption-at-rest settings for every AI data store and artifact bucket; TLS configuration"
+    ask:
+      ai: Is data encrypted when stored and when sent — including training data, vector stores, model files and logs?
+      sec: Encryption at rest and in transit across data stores, model artifacts and logs
+    fix_label: {ai: "Encrypt stored data, model files and logs, and use TLS everywhere", sec: "Enforce encryption at rest (KMS-managed) and TLS in transit"}
+
+  - id: network_isolation
+    section: platform
+    tier: core
+    type: control
+    control_type: preventive
+    evidence: "Network diagrams / security-group rules showing private endpoints for AI services"
+    ask:
+      ai: Are model endpoints, databases, notebooks and training machines kept off the public internet?
+      sec: Network isolation (private endpoints, segmentation) for AI services and data stores
+    fix_label: {ai: "Put endpoints, databases and notebooks on private networks", sec: "Use private endpoints and network segmentation for AI services"}
+
+  - id: platform_access
+    section: platform
+    tier: core
+    type: control
+    control_type: preventive
+    evidence: "Access list for data lake, notebooks and model registry; MFA enforcement report; last access review"
+    show_when: {any: [{caps: [train, rag]}, {model_origin: [open_weights, in_house]}]}
+    ask:
+      ai: Who can get into training data, notebooks and the model registry?
+      sec: Access control for data lakes, feature stores, notebooks and model registry
+    options:
+      - {value: least_privilege, score: yes, label: {ai: Only the people who need it, with MFA, sec: Least privilege with MFA and access reviews}}
+      - {value: broad, score: partial, label: {ai: Most of engineering, sec: Broad internal access}}
+      - {value: open, score: no, label: {ai: Shared logins or open access, sec: Shared credentials / unauthenticated}}
+    fix_label: {ai: "Limit access to data, notebooks and models — with MFA", sec: "Enforce least privilege and MFA on the ML platform"}
+
+  - id: dependency_hygiene
+    section: platform
+    tier: core
+    type: control
+    control_type: detective
+    evidence: "SCA / container scan reports for AI images and the patch SLA record"
+    ask:
+      ai: Do you scan and update AI libraries, containers and model servers for known vulnerabilities?
+      sec: Vulnerability management for AI frameworks, inference servers and containers
+    fix_label: {ai: "Scan and patch AI libraries, containers and model servers", sec: "Implement dependency and container vulnerability management"}
+
+  - id: ai_gateway
+    section: platform
+    tier: deep
+    type: control
+    control_type: preventive
+    evidence: "Gateway configuration showing auth, rate limits, filtering and logging in front of model endpoints"
+    show_when: {caps: [llm, train], exposure: {not: [batch]}}
+    ask:
+      ai: Does traffic to the model go through a gateway that handles login, limits, filtering and logging in one place?
+      sec: AI gateway / WAF in front of model endpoints
+    fix_label: {ai: "Route model traffic through an AI gateway", sec: "Deploy an AI gateway / WAF for central policy enforcement"}
+
+  - id: cicd_security
+    section: platform
+    tier: deep
+    type: control
+    control_type: preventive
+    evidence: "Branch-protection settings, required reviews and build provenance for a recent release"
+    ask:
+      ai: Is your build and deploy pipeline protected (reviewed changes, protected branches, no secrets in builds)?
+      sec: CI/CD integrity (branch protection, review, build provenance, secret scanning)
+    fix_label: {ai: "Protect the build pipeline: reviews, protected branches, signed builds", sec: "Harden CI/CD with review gates, provenance and secret scanning"}
+
+
+  - id: model_conversion
+    section: platform
+    tier: deep
+    type: single
+    show_when: {any: [{caps: train}, {model_origin: [open_weights, in_house]}]}
+    ask: {ai: "Do you convert, quantize or compile models before deployment (ONNX, GGUF, TensorRT\u2026)?", sec: "Model conversion / quantization / compilation"}
+    options:
+      - {value: "yes", label: Yes}
+      - {value: "no", label: "No"}
+
+  - id: post_conversion_eval
+    section: platform
+    tier: core
+    type: control
+    control_type: detective
+    evidence: "Eval results for converted / quantized artifacts and their verified hashes"
+    show_when: {model_conversion: "yes"}
+    ask: {ai: "After converting, do you re-run accuracy and safety tests and verify the converted file?", sec: "Post-conversion evaluation and artifact verification"}
+    fix_label: {ai: "Re-test and checksum every converted model", sec: "Gate converted artifacts on evals and hash verification"}
+
+  - id: fairness_testing
+    section: platform
+    tier: core
+    type: control
+    control_type: detective
+    evidence: "Fairness evaluation report with group metrics and thresholds"
+    fix_label: {ai: "Test and monitor results across groups", sec: "Run fairness evaluation and monitoring"}
+    show_when: {decisions: [assist, significant]}
+    ask:
+      ai: "Have you tested for unfair results across groups, and do you keep checking?"
+      sec: "Bias and fairness evaluation and monitoring"
+
+  - id: explainability
+    section: platform
+    tier: core
+    type: control
+    control_type: corrective
+    evidence: "Per-decision explanation samples and the appeal / review process"
+    fix_label: {ai: "Explain decisions and offer human review", sec: "Provide per-decision explanations and contestability"}
+    show_when: {decisions: significant}
+    ask:
+      ai: "Can you explain individual decisions and let people challenge them?"
+      sec: "Per-decision explanation and contestability"
+
+  - id: data_licensing
+    section: platform
+    tier: deep
+    type: control
+    control_type: preventive
+    evidence: "Dataset licence register and output IP-filtering configuration"
+    ask: {ai: "Are training data licences checked, and outputs screened for copyrighted or proprietary content?", sec: "Training-data licensing review and IP-aware output filtering"}
+    fix_label: {ai: "Check data licences and screen outputs for copyrighted content", sec: "Review data licensing and filter outputs for protected content"}
+
+  - id: release_style
+    section: platform
+    tier: deep
+    type: single
+    show_when: {any: [{caps: train}, {model_origin: [open_weights, in_house]}]}
+    ask: {ai: "How do new model versions reach users?", sec: "Model release strategy"}
+    options:
+      - {value: direct, label: {ai: "Straight to everyone", sec: "Direct replacement"}}
+      - {value: canary, label: {ai: "Gradually (canary / staged rollout)", sec: "Canary / staged rollout"}}
+      - {value: shadow, label: {ai: "Run alongside on live traffic first (shadow / A/B)", sec: "Shadow or A/B deployment"}}
+
+  - id: model_promotion_gate
+    section: platform
+    tier: core
+    type: control
+    control_type: preventive
+    evidence: "Release approval records with eval results; retained previous version for rollback"
+    show_when: {any: [{caps: train}, {model_origin: [open_weights, in_house]}]}
+    ask: {ai: "Do model releases need passing evaluations and an approval, with the previous version kept for rollback?", sec: "Release gate with eval evidence, approval and rollback"}
+    fix_label: {ai: "Gate releases on evals and approval; keep rollback ready", sec: "Implement release gates with recorded evals and tested rollback"}
+
+  - id: serving_isolation
+    section: platform
+    tier: deep
+    type: control
+    control_type: preventive
+    evidence: "Serving architecture showing per-model / per-tenant processes, memory and cache isolation"
+    show_when: {any: [{multi_tenant: "yes"}, {model_origin: [open_weights, in_house], exposure: {not: [batch]}}]}
+    ask: {ai: "Are different models and customers isolated on shared GPUs and inference servers (separate processes, memory and caches)?", sec: "Inference serving isolation (GPU memory, processes, caches)"}
+    fix_label: {ai: "Isolate models and customers on shared inference servers", sec: "Enforce per-model / per-tenant serving isolation"}
+
+  - id: failover
+    section: platform
+    tier: core
+    type: control
+    control_type: corrective
+    evidence: "Fallback / failover design and the result of the last outage drill"
+    show_when: {stage: [pilot, production], exposure: {not: [batch]}}
+    ask: {ai: "If the model or its provider goes down, does the service fail safely (fallback, degraded mode, failover)?", sec: "AI availability: fallback, failover and fail-safe behaviour"}
+    fix_label: {ai: "Add a fallback and make the system fail safely", sec: "Implement failover and fail-closed degradation"}
+
+  - id: decommissioning
+    section: platform
+    tier: deep
+    type: control
+    control_type: corrective
+    evidence: "Decommissioning checklist and a record of the last retired model's cleanup"
+    show_when: {stage: production}
+    ask: {ai: "When a model or AI feature is retired, are its endpoints, data, keys and copies removed?", sec: "Model and AI asset decommissioning"}
+    fix_label: {ai: "Use a retirement checklist for models and endpoints", sec: "Formalise AI asset decommissioning"}
+
+  - id: service_identity
+    section: platform
+    tier: deep
+    type: control
+    control_type: preventive
+    evidence: "Inventory of non-human identities with credential type and lifetime"
+    ask: {ai: "Do your services and pipelines authenticate with short-lived, scoped identities instead of long-lived keys?", sec: "Workload identity for non-human identities (short-lived, scoped credentials)"}
+    fix_label: {ai: "Replace long-lived service keys with short-lived workload identities", sec: "Adopt workload identity federation for non-human identities"}
+
+  - id: log_privacy
+    section: platform
+    tier: deep
+    type: control
+    control_type: preventive
+    evidence: "Logging masking rules, log access list and retention configuration"
+    show_when: {logging: [yes, partial], data: [personal, health, card, financial, children, biometric, credentials, confidential]}
+    ask:
+      ai: Are logged prompts and responses masked, access-restricted and deleted after a set time?
+      sec: Log minimisation, masking, access control and retention for AI interaction logs
+    fix_label: {ai: "Mask sensitive data in logs, restrict access and set retention", sec: "Apply masking, access control and retention to AI logs"}
+
+  - id: documentation
+    section: platform
+    tier: deep
+    type: control
+    control_type: preventive
+    evidence: "Current model / system card for the deployed version"
+    ask:
+      ai: Have you written down what it's for, its limits, its data and how it was tested (model or system card)?
+      sec: Model / system card covering intended use, limitations, data and evaluation
+    fix_label: {ai: "Write a model or system card", sec: "Publish a model / system card"}
+
+  # ── LLM ─────────────────────────────────────────────────────────────────
+  - id: untrusted_content
+    section: llm
+    tier: core
+    type: multi
+    ask:
+      ai: "Besides the user's own message, what outside content does the model read?"
+      sec: "Untrusted content reaching the context window"
+    options:
+      - {value: web, label: {ai: "Web pages", sec: "Web content"}}
+      - {value: external_docs, label: {ai: "Emails, tickets or documents from outsiders", sec: "Third-party documents / email / tickets"}}
+      - {value: tool_output, label: {ai: "Results from tools or APIs", sec: "Tool / API responses"}}
+      - {value: none, label: {ai: "Nothing else", sec: "None"}}
+
+  - id: injection_guard
+    section: llm
+    tier: core
+    type: control
+    control_type: preventive
+    evidence: "Guardrail configuration and red-team results showing injection detection rates"
+    fix_label: {ai: "Screen inputs for prompt injection and jailbreaks", sec: "Deploy prompt-injection / jailbreak detection"}
+    ask:
+      ai: "Do you screen inputs for prompt-injection or jailbreak attempts?"
+      sec: "Prompt-injection / jailbreak detection (input guardrail)"
+
+  - id: output_sinks
+    section: llm
+    tier: core
+    type: multi
+    ask:
+      ai: "Where does the model's output go?"
+      sec: "Output sinks"
+    options:
+      - {value: text, label: {ai: "Shown as plain text", sec: "Plain text to user"}}
+      - {value: html, label: {ai: "Rendered as HTML / markdown with links or images", sec: "Rendered HTML / markdown"}}
+      - {value: sql, label: {ai: "Into database queries", sec: "SQL / query construction"}}
+      - {value: code, label: {ai: "Run as code or shell commands", sec: "Code / shell execution"}}
+      - {value: apis, label: {ai: "Into other systems or APIs", sec: "Downstream APIs / systems"}}
+
+  - id: output_encoding
+    section: llm
+    tier: core
+    type: control
+    control_type: preventive
+    evidence: "Code showing escaping, schema validation and parameterised use of model output at each sink"
+    fix_label: {ai: "Escape and validate model output before using it", sec: "Enforce output encoding and schema validation"}
+    show_when: {output_sinks: [html, sql, code, apis]}
+    ask:
+      ai: "Is the model's output treated as untrusted — escaped, validated against a schema, parameterised — before use?"
+      sec: "Output encoding / validation before downstream sinks"
+
+  - id: prompt_secrets
+    section: llm
+    tier: core
+    type: single
+    ask:
+      ai: "What's in the system prompt or hidden context?"
+      sec: "Sensitivity of hidden context (system prompt, injected context)"
+    options:
+      - {value: nothing_sensitive, label: {ai: "Nothing we'd mind leaking", sec: "Non-sensitive"}}
+      - {value: business_rules, label: {ai: "Internal rules or business logic", sec: "Proprietary instructions / business logic"}}
+      - {value: secrets, label: {ai: "Keys, internal URLs or other users' data", sec: "Credentials, internal endpoints or cross-user data"}}
+
+
+  - id: prompt_management
+    section: llm
+    tier: deep
+    type: control
+    control_type: preventive
+    evidence: "Prompt files under version control with review history; prompt regression eval results"
+    ask: {ai: "Are prompts version-controlled, reviewed and tested before changes, with user input kept out of the system prompt?", sec: "Prompt change management and template isolation"}
+    fix_label: {ai: "Version, review and test prompt changes; keep user input out of system prompts", sec: "Put prompts under change control and isolate templates from user input"}
+
+  - id: model_pinning
+    section: llm
+    tier: deep
+    type: control
+    control_type: preventive
+    evidence: "Configuration showing pinned model versions; eval results from the last upgrade"
+    show_when: {model_origin: hosted_api}
+    ask: {ai: "Do you pin the provider's model version and re-test before switching?", sec: "Model version pinning and regression testing on provider updates"}
+    fix_label: {ai: "Pin model versions and re-run evals before upgrading", sec: "Pin model versions; gate upgrades on regression and safety evals"}
+
+  - id: output_dlp
+    section: llm
+    tier: core
+    type: control
+    control_type: preventive
+    evidence: "DLP / redaction rules on model output and test results with seeded sensitive data"
+    fix_label: {ai: "Redact sensitive data from outputs", sec: "Deploy output DLP / redaction"}
+    show_when: {data: [personal, health, card, financial, children, biometric, credentials, confidential]}
+    ask:
+      ai: "Do you filter outputs for sensitive data (redact PII, secrets)?"
+      sec: "Output DLP / sensitive-data redaction"
+
+  - id: content_safety
+    section: llm
+    tier: core
+    type: control
+    control_type: preventive
+    evidence: "Moderation configuration and policy; recent bypass-rate test results"
+    fix_label: {ai: "Add a content moderation filter", sec: "Deploy output content-safety moderation"}
+    show_when: {exposure: [public, customers, partners]}
+    ask:
+      ai: "Do you filter harmful or off-policy content in outputs?"
+      sec: "Output content-safety moderation"
+
+  - id: factual_reliance
+    section: llm
+    tier: core
+    type: single
+    ask:
+      ai: "Do people act on its answers (advice, facts, code)?"
+      sec: "Reliance on output correctness"
+    options:
+      - {value: "yes", label: Yes}
+      - {value: "no", label: {ai: "No — it's for drafting or fun", sec: "No (low-reliance use)"}}
+
+  - id: grounding
+    section: llm
+    tier: deep
+    type: control
+    control_type: preventive
+    evidence: "Grounding / citation design and an evaluation of unsupported-claim rate"
+    fix_label: {ai: "Ground answers in sources and show citations", sec: "Implement grounding and citation verification"}
+    show_when: {factual_reliance: "yes"}
+    ask:
+      ai: "Are answers grounded in sources, cited, or checked?"
+      sec: "Grounding, citation and output verification"
+
+  - id: llm_redteam
+    section: llm
+    tier: deep
+    type: control
+    control_type: detective
+    evidence: "Red-team report for the current model version, with dates and coverage"
+    fix_label: {ai: "Red-team it before each release and model upgrade", sec: "Run adversarial testing in CI and on model changes"}
+    ask:
+      ai: "Did you try to break it (jailbreaks, injections) before launch and after model upgrades?"
+      sec: "Adversarial testing / red teaming of the LLM application"
+
+  - id: provider_data
+    section: llm
+    tier: deep
+    type: control
+    control_type: preventive
+    evidence: "Signed DPA / BAA and provider console settings showing zero retention and no training"
+    fix_label: {ai: "Get zero-retention / no-training terms (and a DPA or BAA)", sec: "Contract zero retention, no training, DPA/BAA"}
+    show_when: {all: [{model_origin: hosted_api}, {data: [personal, health, card, financial, children, biometric, credentials, confidential]}]}
+    ask:
+      ai: "Does your contract stop the AI provider from keeping or training on your data?"
+      sec: "Provider data terms (zero retention, no training, DPA / BAA)"
+
+  # ── RAG ─────────────────────────────────────────────────────────────────
+  - id: rag_sources
+    section: rag
+    tier: core
+    type: multi
+    ask:
+      ai: "Who can add content to the knowledge base?"
+      sec: "Write access to the retrieval corpus"
+    options:
+      - {value: team, label: {ai: "Only our team", sec: "Curated by owning team"}}
+      - {value: employees, label: {ai: "Any employee", sec: "Broad internal contributors"}}
+      - {value: users, label: {ai: "Our users or customers", sec: "End users / customers"}}
+      - {value: public_web, label: {ai: "It crawls the public web", sec: "Public web ingestion"}}
+
+  - id: rag_permissions
+    section: rag
+    tier: core
+    type: control
+    control_type: preventive
+    evidence: "Retrieval query code applying user ACL filters; cross-user retrieval test results"
+    fix_label: {ai: "Filter search results by the user's permissions", sec: "Enforce document-level authorization at retrieval"}
+    ask:
+      ai: "Does search only return documents the asking user is allowed to see?"
+      sec: "Document-level authorization enforced at retrieval"
+    options:
+      - {value: everyone, score: na, label: {ai: "Everything in it is meant for everyone", sec: "N/A — corpus is uniformly accessible"}}
+      - {value: "yes", score: yes, label: Yes}
+      - {value: partial, score: partial, label: Partly}
+      - {value: "no", score: no, label: "No"}
+
+  - id: rag_tenants
+    section: rag
+    tier: core
+    type: single
+    show_when: {multi_tenant: "yes"}
+    ask:
+      ai: "Do different customers share the same vector database?"
+      sec: "Tenant isolation in the vector store"
+    options:
+      - {value: single, label: {ai: "We have one customer", sec: "Single tenant"}}
+      - {value: separate, label: {ai: "Each customer has their own", sec: "Physically separate per tenant"}}
+      - {value: shared_filtered, label: {ai: "Shared, filtered by customer ID", sec: "Shared index with tenant metadata filter"}}
+      - {value: shared_open, label: {ai: "Shared, no filtering", sec: "Shared index without tenant filtering"}}
+
+  - id: rag_ingest_scan
+    section: rag
+    tier: deep
+    type: control
+    control_type: preventive
+    evidence: "Ingestion pipeline with sanitisation and provenance tagging; rejected-document log"
+    fix_label: {ai: "Scan new documents before indexing", sec: "Sanitise and verify provenance at ingestion"}
+    ask:
+      ai: "Is new content checked for hidden instructions or junk before it's indexed?"
+      sec: "Ingestion-time sanitisation and provenance checks"
+
+  - id: vector_access
+    section: rag
+    tier: deep
+    type: control
+    control_type: preventive
+    evidence: "Vector store network, authentication and encryption configuration"
+    fix_label: {ai: "Lock down and encrypt the vector database", sec: "Apply source-equivalent access control and encryption to the vector store"}
+    show_when: {data: [personal, health, card, financial, children, biometric, credentials, confidential]}
+    ask:
+      ai: "Is the vector database locked down and encrypted like the original data?"
+      sec: "Vector store access control and encryption parity with source data"
+
+  # ── Agent ───────────────────────────────────────────────────────────────
+  - id: tools
+    section: agent
+    tier: core
+    type: multi
+    ask:
+      ai: "What can it do?"
+      sec: "Tool capabilities granted to the agent"
+    options:
+      - {value: read, label: {ai: "Read data", sec: "Read-only data access"}}
+      - {value: write, label: {ai: "Create or change records", sec: "Write / modify"}}
+      - {value: delete, label: {ai: "Delete things", sec: "Delete / destructive"}}
+      - {value: send, label: {ai: "Send emails or messages outside", sec: "External communication"}}
+      - {value: payments, label: {ai: "Move money", sec: "Financial transactions"}}
+      - {value: code, label: {ai: "Run code or shell commands", sec: "Code / command execution"}}
+      - {value: browse, label: {ai: "Browse the web", sec: "Web browsing / fetch"}}
+      - {value: infra, label: {ai: "Change cloud or infrastructure", sec: "Infrastructure / cloud administration"}}
+
+  - id: approval
+    section: agent
+    tier: core
+    type: control
+    control_type: preventive
+    evidence: "Policy listing actions that need human approval and logs showing approvals"
+    fix_label: {ai: "Require human approval for risky actions", sec: "Add HITL approval for high-impact actions"}
+    show_when: {tools: [write, delete, send, payments, code, infra]}
+    ask:
+      ai: "Does a person approve risky actions before they happen?"
+      sec: "Human-in-the-loop approval for high-impact actions"
+    options:
+      - {value: all, score: yes, label: {ai: "Yes, every risky action", sec: "All high-impact actions"}}
+      - {value: some, score: partial, label: {ai: "Some of them", sec: "Some"}}
+      - {value: none, score: no, label: {ai: "No", sec: "None"}}
+
+  - id: approval_quality
+    section: agent
+    tier: deep
+    type: control
+    control_type: preventive
+    evidence: "Screenshots of approval prompts showing concrete effects (diff, recipient, amount)"
+    fix_label: {ai: "Show exactly what will happen in each approval", sec: "Improve approval UX to show concrete effects"}
+    show_when: {approval: [all, some]}
+    ask:
+      ai: "When someone approves, do they see exactly what will happen (diff, recipient, amount)?"
+      sec: "Approval UX shows concrete effects; approval fatigue controls"
+
+  - id: agent_identity
+    section: agent
+    tier: core
+    type: control
+    control_type: preventive
+    evidence: "Agent identity and its granted scopes compared with the calling user's"
+    fix_label: {ai: "Run tools with the user's own limited permissions", sec: "Use delegated, least-privilege agent identities"}
+    ask:
+      ai: "Whose permissions do the tools use?"
+      sec: "Agent identity and credential scope"
+    options:
+      - {value: user_scoped, score: yes, label: {ai: "The signed-in user's own, limited permissions", sec: "Delegated per-user, least-privilege"}}
+      - {value: service_scoped, score: partial, label: {ai: "A dedicated account with only what it needs", sec: "Dedicated least-privilege service identity"}}
+      - {value: shared_admin, score: no, label: {ai: "A shared, powerful key", sec: "Shared high-privilege credential"}}
+
+  - id: sandbox
+    section: agent
+    tier: core
+    type: control
+    control_type: preventive
+    evidence: "Sandbox configuration (isolation technology, no credentials, egress rules) and escape-test results"
+    fix_label: {ai: "Run generated code in an isolated sandbox", sec: "Isolate execution (microVM/gVisor, no secrets, restricted egress)"}
+    show_when: {any: [{tools: [code, browse]}, {caps: harness}]}
+    ask:
+      ai: "Where does generated code or browsing run?"
+      sec: "Execution isolation for code / browsing"
+    options:
+      - {value: isolated, score: yes, label: {ai: "An isolated sandbox with no secrets and limited network", sec: "Isolated sandbox (microVM/gVisor), no secrets, egress-restricted"}}
+      - {value: container, score: partial, label: {ai: "A container that can reach some things", sec: "Container with partial access"}}
+      - {value: host, score: no, label: {ai: "Directly on a server or developer machine", sec: "Host / unrestricted"}}
+
+  - id: egress_control
+    section: agent
+    tier: core
+    type: control
+    control_type: preventive
+    evidence: "Egress allowlist configuration and blocked-request logs"
+    fix_label: {ai: "Only allow sending data to approved destinations", sec: "Enforce an egress allowlist for agent traffic"}
+    show_when: {tools: [send, browse, code]}
+    ask:
+      ai: "Can it only send data to approved destinations?"
+      sec: "Egress allowlist for agent-initiated traffic"
+
+  - id: memory
+    section: agent
+    tier: core
+    type: single
+    ask:
+      ai: "Does it remember things between conversations?"
+      sec: "Persistent agent memory"
+    options:
+      - {value: none, label: {ai: "No", sec: "None"}}
+      - {value: per_user, label: {ai: "Yes, per user", sec: "Per-user memory"}}
+      - {value: shared, label: {ai: "Yes, shared across users", sec: "Shared memory"}}
+
+  - id: memory_controls
+    section: agent
+    tier: deep
+    type: control
+    control_type: preventive
+    evidence: "Memory write validation, provenance fields and expiry settings"
+    fix_label: {ai: "Validate, track and expire what the agent remembers", sec: "Validate memory writes with provenance and TTLs"}
+    show_when: {memory: [per_user, shared]}
+    ask:
+      ai: "Is what gets saved to memory checked, traceable and able to expire?"
+      sec: "Memory write validation, provenance and expiry"
+
+  - id: agent_limits
+    section: agent
+    tier: core
+    type: control
+    control_type: preventive
+    evidence: "Per-run step, tool-call and budget limits in configuration"
+    fix_label: {ai: "Cap steps, tool calls and spend per run", sec: "Enforce per-run budgets and circuit breakers"}
+    ask:
+      ai: "Are there limits on steps, tool calls and spend per run?"
+      sec: "Per-run step, tool-call and budget limits"
+
+
+  - id: plan_review
+    section: agent
+    tier: deep
+    type: control
+    control_type: detective
+    evidence: "Plan logs and goal-consistency checks with an example of a halted run"
+    ask: {ai: "Are the agent's plans logged and checked against the original task before it acts?", sec: "Plan inspection and goal-consistency checks before execution"}
+    fix_label: {ai: "Log agent plans and check them against the original task", sec: "Inspect plans for goal consistency before execution"}
+
+  - id: multi_agent
+    section: agent
+    tier: core
+    type: single
+    ask:
+      ai: "Do several agents hand work to each other?"
+      sec: "Multi-agent delegation"
+    options:
+      - {value: "yes", label: Yes}
+      - {value: "no", label: "No"}
+
+  - id: inter_agent_auth
+    section: agent
+    tier: deep
+    type: control
+    control_type: preventive
+    evidence: "Message signing / mutual authentication configuration between agents"
+    fix_label: {ai: "Authenticate messages between agents", sec: "Authenticate and validate inter-agent messages"}
+    show_when: {multi_agent: "yes"}
+    ask:
+      ai: "Are messages between agents authenticated and treated as untrusted?"
+      sec: "Inter-agent authentication and message validation"
+
+  # ── MCP ─────────────────────────────────────────────────────────────────
+  - id: mcp_servers
+    section: mcp
+    tier: core
+    type: multi
+    ask:
+      ai: "Which MCP servers do you connect to?"
+      sec: "MCP server provenance"
+    options:
+      - {value: own, label: {ai: "Ones we built", sec: "First-party"}}
+      - {value: vetted, label: {ai: "Third-party ones we reviewed", sec: "Vetted third-party"}}
+      - {value: community, label: {ai: "Community ones we haven't reviewed", sec: "Unvetted community servers"}}
+      - {value: remote, label: {ai: "Remote servers over the network", sec: "Remote (HTTP) servers"}}
+
+  - id: mcp_pinning
+    section: mcp
+    tier: core
+    type: control
+    control_type: detective
+    evidence: "Pinned tool-definition hashes and change alerts"
+    fix_label: {ai: "Review and pin MCP tool descriptions; alert on changes", sec: "Pin and monitor MCP tool definitions"}
+    show_when: {mcp_servers: [vetted, community, remote]}
+    ask:
+      ai: "Do you review tool descriptions and get alerted if they change?"
+      sec: "Tool definition review, pinning and change detection"
+
+  - id: mcp_auth
+    section: mcp
+    tier: core
+    type: control
+    control_type: preventive
+    evidence: "MCP OAuth configuration: token scopes, audience and lifetime; no passthrough"
+    fix_label: {ai: "Use narrow, per-user MCP tokens (no passthrough)", sec: "Enforce least-scope, audience-bound MCP tokens"}
+    ask:
+      ai: "Do MCP servers require login with narrow, per-user tokens (no passing your token through)?"
+      sec: "MCP authorization with per-user, least-scope tokens (no token passthrough)"
+
+  - id: mcp_inventory
+    section: mcp
+    tier: deep
+    type: control
+    control_type: detective
+    evidence: "Approved MCP server list and enforcement point (gateway or client policy)"
+    fix_label: {ai: "Keep an approved list of MCP servers", sec: "Enforce an MCP server allowlist"}
+    ask:
+      ai: "Do you know and approve every MCP server people connect?"
+      sec: "MCP server inventory and approval (shadow server detection)"
+
+  - id: mcp_server_hardening
+    section: mcp
+    tier: deep
+    type: control
+    control_type: preventive
+    evidence: "Argument schemas and code review of first-party MCP servers"
+    fix_label: {ai: "Validate tool arguments in your MCP servers", sec: "Harden first-party MCP argument handling"}
+    show_when: {mcp_servers: own}
+    ask:
+      ai: "Do your MCP servers validate tool arguments and never pass them straight to a shell or query?"
+      sec: "Argument validation in first-party MCP servers"
+
+  # ── Harness ─────────────────────────────────────────────────────────────
+
+  - id: mcp_transport
+    section: mcp
+    tier: deep
+    type: control
+    control_type: preventive
+    evidence: "TLS and certificate-validation settings for remote MCP connections"
+    show_when: {mcp_servers: remote}
+    ask: {ai: "Do remote MCP connections use TLS and verify the server's identity?", sec: "Transport security and server authentication for remote MCP"}
+    fix_label: {ai: "Use TLS and verify server identity for remote MCP", sec: "Enforce TLS and server authentication on MCP transport"}
+
+  - id: mcp_isolation
+    section: mcp
+    tier: deep
+    type: control
+    control_type: preventive
+    evidence: "Process / container isolation and privileges of MCP servers"
+    show_when: {mcp_servers: [own, vetted, community]}
+    ask: {ai: "Do MCP servers run isolated with only the access they need (not as your full user account)?", sec: "Process isolation and least privilege for MCP servers"}
+    fix_label: {ai: "Run MCP servers isolated with least privilege", sec: "Isolate MCP server processes with least privilege"}
+
+  - id: harness_kind
+    section: harness
+    tier: core
+    type: multi
+    ask:
+      ai: "What are you building?"
+      sec: "Harness type"
+    options:
+      - {value: coding_agent, label: {ai: "A coding agent or developer tool", sec: "Coding agent / developer tooling"}}
+      - {value: framework, label: {ai: "An agent framework or SDK others build on", sec: "Agent framework / SDK"}}
+      - {value: eval, label: {ai: "An eval, benchmark or red-team harness", sec: "Evaluation / red-team harness"}}
+      - {value: platform, label: {ai: "An orchestration or workflow platform", sec: "Orchestration platform"}}
+
+  - id: harness_autoapprove
+    section: harness
+    tier: core
+    type: control
+    control_type: preventive
+    evidence: "Default approval settings in the harness and how auto-approve is enabled"
+    fix_label: {ai: "Ask before running commands by default", sec: "Make approval the default for side effects"}
+    ask:
+      ai: "Can it run commands or edit files without asking?"
+      sec: "Auto-approve / unattended execution defaults"
+    options:
+      - {value: never, score: yes, label: {ai: "No, it always asks", sec: "Always requires approval"}}
+      - {value: opt_in, score: partial, label: {ai: "Only if the user turns that on", sec: "Opt-in with safe defaults"}}
+      - {value: default_on, score: no, label: {ai: "Yes, by default", sec: "Enabled by default"}}
+
+  - id: harness_untrusted
+    section: harness
+    tier: core
+    type: single
+    ask:
+      ai: "Does it read content it didn't write — repos, issues, web pages, package docs, files like AGENTS.md?"
+      sec: "Untrusted workspace content in agent context"
+    options:
+      - {value: "yes", label: Yes}
+      - {value: "no", label: "No"}
+
+  - id: harness_secrets
+    section: harness
+    tier: core
+    type: control
+    control_type: preventive
+    evidence: "Credentials reachable from the agent runtime (env, files, metadata) \u2014 ideally none"
+    fix_label: {ai: "Keep real credentials out of the agent's reach", sec: "Remove ambient credentials from the agent runtime"}
+    ask:
+      ai: "Can the agent reach credentials where it runs (env vars, cloud creds, SSH keys)?"
+      sec: "Credential exposure in the agent's execution environment"
+    options:
+      - {value: isolated, score: yes, label: {ai: "No — none are reachable", sec: "Isolated — none reachable"}}
+      - {value: scoped, score: partial, label: {ai: "Only narrow, short-lived ones", sec: "Scoped, short-lived credentials"}}
+      - {value: full, score: no, label: {ai: "Yes — the developer's full credentials", sec: "Full developer / CI credentials"}}
+
+  - id: harness_plugins
+    section: harness
+    tier: core
+    type: single
+    ask:
+      ai: "Can users add third-party plugins, skills or extensions?"
+      sec: "Third-party extension model"
+    options:
+      - {value: none, label: {ai: "No", sec: "Not supported"}}
+      - {value: reviewed, label: {ai: "Yes, from a reviewed marketplace", sec: "Curated / reviewed marketplace"}}
+      - {value: anyone, label: {ai: "Yes, from anywhere", sec: "Unrestricted"}}
+
+  - id: harness_audit
+    section: harness
+    tier: deep
+    type: control
+    control_type: detective
+    evidence: "Action logs and checkpoint / rollback capability for agent sessions"
+    fix_label: {ai: "Log every agent action and add checkpoints", sec: "Add action audit trail and checkpoint/rollback"}
+    ask:
+      ai: "Is every action logged and can it be undone (checkpoints)?"
+      sec: "Action audit trail and checkpoint / rollback"
+
+  - id: eval_isolation
+    section: harness
+    tier: core
+    type: control
+    control_type: preventive
+    evidence: "Access controls on eval sets; contamination check results; grader sandboxing"
+    fix_label: {ai: "Keep eval sets private and away from the model", sec: "Isolate eval sets and graders"}
+    show_when: {harness_kind: eval}
+    ask:
+      ai: "Are test sets kept away from training data and from the model being graded?"
+      sec: "Eval set isolation (contamination and grader-access controls)"
+
+  # ── Training / classical ML ─────────────────────────────────────────────
+  - id: train_data_sources
+    section: training
+    tier: core
+    type: multi
+    ask:
+      ai: "Where does the training data come from?"
+      sec: "Training data provenance"
+    options:
+      - {value: internal, label: {ai: "Our own curated data", sec: "Internal curated"}}
+      - {value: user_generated, label: {ai: "Users or customer feedback", sec: "User-generated / feedback"}}
+      - {value: scraped, label: {ai: "Scraped from the web", sec: "Web-scraped"}}
+      - {value: third_party, label: {ai: "Bought or downloaded datasets", sec: "Third-party datasets"}}
+      - {value: synthetic, label: {ai: "Generated by other models", sec: "Synthetic / model-generated"}}
+
+  - id: feature_store
+    section: training
+    tier: core
+    type: single
+    ask: {ai: "Do several models or teams share a feature store?", sec: "Shared feature store"}
+    options:
+      - {value: "yes", label: Yes}
+      - {value: "no", label: "No"}
+
+  - id: feature_store_access
+    section: training
+    tier: core
+    type: control
+    show_when: {feature_store: "yes"}
+    ask: {ai: "Is write access to each feature set limited to its owning pipeline, with changes reviewed and tracked?", sec: "Feature store write restrictions, lineage and change review"}
+    fix_label: {ai: "Restrict and review feature store writes", sec: "Enforce per-pipeline feature writes with lineage and review"}
+    control_type: preventive
+    evidence: "Feature store access policy, feature lineage and a recent reviewed definition change"
+
+  - id: synthetic_data_controls
+    section: training
+    tier: core
+    type: control
+    show_when: {any: [{train_data_sources: synthetic}, {training_setup: distillation}]}
+    ask: {ai: "Is generated (synthetic) data labelled, capped as a share of training data and validated?", sec: "Synthetic data provenance, ratio limits and validation"}
+    fix_label: {ai: "Tag, cap and validate synthetic training data", sec: "Tag, cap and validate synthetic and model-generated data"}
+    control_type: preventive
+    evidence: "Synthetic-data tags in the dataset, ratio limits and real-data held-out evaluation"
+
+  - id: data_validation
+    section: training
+    tier: core
+    type: control
+    control_type: detective
+    evidence: "Data validation reports (schema, outliers, label checks, poisoning detection) for the last training run"
+    fix_label: {ai: "Validate training data for tampering and bad labels", sec: "Implement training-data validation and poisoning detection"}
+    ask:
+      ai: "Do you check training data for bad labels, outliers or tampering?"
+      sec: "Training data validation and poisoning detection"
+
+  - id: retrain_feedback
+    section: training
+    tier: core
+    type: single
+    ask:
+      ai: "Does it retrain automatically on new data from production?"
+      sec: "Continuous / online retraining on production data"
+    options:
+      - {value: "yes", label: {ai: "Yes, in periodic batches", sec: "Yes — scheduled retraining"}}
+      - {value: online, label: {ai: "Yes, continuously as data arrives (online learning)", sec: "Yes — online / continual learning"}}
+      - {value: "no", label: "No"}
+
+  - id: labeling
+    section: training
+    tier: core
+    type: single
+    ask: {ai: "Who labels your training data?", sec: "Annotation / labelling source"}
+    options:
+      - {value: none, label: {ai: "No manual labels (labels come from the data itself)", sec: "No manual annotation"}}
+      - {value: in_house, label: {ai: "Our own team", sec: "In-house annotators"}}
+      - {value: vendor, label: {ai: "A labelling vendor", sec: "Annotation vendor / BPO"}}
+      - {value: crowd, label: {ai: "Crowd workers", sec: "Crowdsourced annotation"}}
+
+  - id: label_qa
+    section: training
+    tier: core
+    type: control
+    control_type: detective
+    evidence: "Label quality reports: gold-question accuracy, inter-annotator agreement, audit samples"
+    show_when: {labeling: [in_house, vendor, crowd]}
+    ask: {ai: "Do you check label quality (hidden gold examples, agreement between labellers, audits)?", sec: "Annotation quality assurance (gold questions, agreement, audits)"}
+    fix_label: {ai: "Add gold examples and agreement checks to labelling", sec: "Implement annotation QA with gold sets and agreement thresholds"}
+
+  - id: training_setup
+    section: training
+    tier: core
+    type: multi
+    ask: {ai: "How is the model trained?", sec: "Training setup"}
+    options:
+      - {value: centralised, label: {ai: "On our own infrastructure", sec: "Centralised training"}}
+      - {value: federated, label: {ai: "Federated, across devices or partners", sec: "Federated learning"}}
+      - {value: automl, label: {ai: "With a managed AutoML service", sec: "Managed AutoML"}}
+      - {value: distillation, label: {ai: "By distilling from another (teacher) model", sec: "Knowledge distillation from a teacher model"}}
+      - {value: distributed, label: {ai: "Across many machines or GPUs at once", sec: "Distributed / multi-node training"}}
+
+  - id: training_cluster_security
+    section: training
+    tier: core
+    type: control
+    show_when: {training_setup: distributed}
+    ask: {ai: "Is the training cluster isolated, with authenticated and encrypted traffic between machines?", sec: "Training cluster isolation and authenticated, encrypted inter-node communication"}
+    fix_label: {ai: "Isolate the training cluster and secure traffic between nodes", sec: "Isolate the training fabric; authenticate and encrypt inter-node traffic"}
+    control_type: preventive
+    evidence: "Training network design, inter-node TLS/mTLS settings and per-node identities"
+
+  - id: robust_aggregation
+    section: training
+    tier: core
+    type: control
+    control_type: preventive
+    evidence: "Federated aggregation algorithm, client attestation and update clipping settings"
+    show_when: {training_setup: federated}
+    ask: {ai: "Is federated training protected against malicious participants (robust aggregation, client checks, update clipping)?", sec: "Byzantine-robust aggregation and client attestation"}
+    fix_label: {ai: "Use robust aggregation and clip client updates", sec: "Deploy robust aggregation, client attestation and update clipping"}
+
+  - id: preference_data
+    section: training
+    tier: core
+    type: single
+    show_when: {ml_task: llm_finetune}
+    ask: {ai: "Do you tune on human preference or feedback data (RLHF, DPO, reward models)?", sec: "Preference-based alignment (RLHF / DPO / reward models)"}
+    options:
+      - {value: "yes", label: Yes}
+      - {value: "no", label: "No"}
+
+  - id: pretrained_source
+    section: training
+    tier: core
+    type: control
+    control_type: preventive
+    evidence: "List of pretrained artifacts with format, publisher and pinned hash"
+    fix_label: {ai: "Only load safe, verified model files", sec: "Enforce safe serialisation and verified, pinned artifacts"}
+    show_when: {model_origin: open_weights}
+    ask:
+      ai: "How do you load downloaded models?"
+      sec: "Pretrained artifact verification"
+    options:
+      - {value: verified, score: yes, label: {ai: "Safe formats (safetensors) from verified publishers, checksums pinned", sec: "Safe serialization, verified publisher, pinned hashes"}}
+      - {value: partial, score: partial, label: {ai: "Some checks", sec: "Partial verification"}}
+      - {value: unverified, score: no, label: {ai: "Whatever's on the hub, including pickle files", sec: "Unverified / pickle-based artifacts"}}
+
+  - id: adapters
+    section: training
+    tier: deep
+    type: single
+    show_when: {any: [{ml_task: llm_finetune}, {model_origin: open_weights}]}
+    ask: {ai: "Do you use adapters or checkpoints (LoRA, fine-tuned weights) made by others?", sec: "Third-party adapters / LoRA / checkpoints"}
+    options:
+      - {value: none, label: {ai: "No adapters", sec: "None"}}
+      - {value: own, label: {ai: "Only ones we train ourselves", sec: "First-party only"}}
+      - {value: third_party, label: {ai: "Yes, from hubs or other teams", sec: "Third-party adapters or checkpoints"}}
+
+  - id: artifact_integrity
+    section: training
+    tier: deep
+    type: control
+    control_type: preventive
+    evidence: "Registry access list, artifact signatures and deploy-time verification"
+    fix_label: {ai: "Sign and lock down models and the pipeline", sec: "Sign artifacts and restrict pipeline access"}
+    ask:
+      ai: "Are model files and the training pipeline access-controlled, versioned and signed?"
+      sec: "Model artifact signing, versioning and pipeline access control"
+
+
+  - id: api_outputs
+    section: training
+    tier: core
+    type: single
+    show_when: {exposure: {not: [batch]}}
+    ask:
+      ai: "What does the prediction API return?"
+      sec: "Inference API output granularity"
+    options:
+      - {value: label, label: {ai: "Just the answer or label", sec: "Label only"}}
+      - {value: scores, label: {ai: "Scores or probabilities", sec: "Confidence scores"}}
+      - {value: raw, label: {ai: "Raw logits or embeddings", sec: "Logits / embeddings"}}
+
+  - id: query_monitoring
+    section: training
+    tier: deep
+    type: control
+    control_type: detective
+    evidence: "Detection rules for extraction / probing patterns and recent alerts"
+    fix_label: {ai: "Watch for systematic probing of the model", sec: "Detect extraction / probing query patterns"}
+    show_when: {exposure: {not: [batch]}}
+    ask:
+      ai: "Would you notice someone systematically probing the model?"
+      sec: "Detection of extraction / probing query patterns"
+
+  - id: adv_testing
+    section: training
+    tier: core
+    type: control
+    control_type: detective
+    evidence: "Adversarial robustness test report with robust-accuracy results"
+    fix_label: {ai: "Test against inputs designed to fool the model", sec: "Run adversarial robustness testing"}
+    ask:
+      ai: "Have you tested it against inputs designed to fool it?"
+      sec: "Adversarial robustness testing"
+
+  - id: drift_monitoring
+    section: training
+    tier: core
+    type: control
+    control_type: detective
+    evidence: "Drift and performance dashboards with alert thresholds"
+    fix_label: {ai: "Monitor accuracy and drift in production", sec: "Implement drift and performance monitoring"}
+    ask:
+      ai: "Do you monitor accuracy and data drift in production?"
+      sec: "Drift and performance monitoring"
+
+  - id: privacy_training
+    section: training
+    tier: core
+    type: control
+    control_type: preventive
+    evidence: "Data minimisation / de-identification records; memorisation or DP test results"
+    fix_label: {ai: "Protect personal data in training", sec: "Apply training-data minimisation, DP and memorisation testing"}
+    show_when: {data: [personal, health, financial, children, biometric]}
+    ask:
+      ai: "Do you protect people's data in training (minimise, de-identify, test for memorisation)?"
+      sec: "Training-data privacy (minimisation, DP, memorisation testing)"
+
+  - id: unlearning
+    section: training
+    tier: deep
+    type: control
+    control_type: corrective
+    evidence: "Data-lineage records and an executed deletion request end to end"
+    fix_label: {ai: "Be able to delete a person's data from data and models", sec: "Implement deletion propagation / unlearning"}
+    show_when: {data: [personal, health, financial, children, biometric]}
+    ask:
+      ai: "If someone asks you to delete their data, can you remove it from datasets and models?"
+      sec: "Data deletion / unlearning across datasets and trained models"
+
+  - id: alignment_regression
+    section: training
+    tier: core
+    type: control
+    control_type: detective
+    evidence: "Safety regression results comparing base and fine-tuned checkpoints"
+    fix_label: {ai: "Re-run safety tests after each fine-tune", sec: "Gate fine-tunes on safety regression tests"}
+    show_when: {ml_task: llm_finetune}
+    ask:
+      ai: "After each fine-tune, do you re-run safety and jailbreak tests?"
+      sec: "Post-fine-tune safety regression testing"
+
+  - id: reward_review
+    section: training
+    tier: core
+    type: control
+    control_type: preventive
+    evidence: "Reward design review and safety-constraint configuration"
+    fix_label: {ai: "Review the reward for loopholes and add safety limits", sec: "Audit reward design and add safe-RL constraints"}
+    show_when: {ml_task: rl}
+    ask:
+      ai: "Has the reward been checked for shortcuts the agent could exploit, with safety limits?"
+      sec: "Reward-hacking review and safe-RL constraints"
+
+  - id: shilling_controls
+    section: training
+    tier: core
+    type: control
+    control_type: detective
+    evidence: "Sybil / fake-account detection rules and influence caps"
+    fix_label: {ai: "Detect fake accounts gaming the rankings", sec: "Deploy shilling / Sybil detection"}
+    show_when: {ml_task: recommendation}
+    ask:
+      ai: "Do you detect fake accounts or coordinated activity gaming the rankings?"
+      sec: "Shilling / Sybil manipulation detection"
+
+  # ── Media ───────────────────────────────────────────────────────────────
+  - id: media_sanitize
+    section: media
+    tier: core
+    type: control
+    control_type: preventive
+    evidence: "Upload validation and extracted-text injection scanning configuration"
+    fix_label: {ai: "Check uploads for hidden instructions and bad files", sec: "Validate uploads and scan extracted content for injection"}
+    show_when: {caps: media_in}
+    ask:
+      ai: "Do you check uploads for hidden text/instructions and validate file types?"
+      sec: "Upload validation and hidden-instruction detection (OCR, metadata, audio)"
+
+  - id: voice_use
+    section: media
+    tier: core
+    type: multi
+    ask: {ai: "Does the system work with voice?", sec: "Speech and audio use"}
+    options:
+      - {value: none, label: {ai: "No voice", sec: "None"}}
+      - {value: voice_input, label: {ai: "People speak to it", sec: "Speech input (ASR)"}}
+      - {value: voice_auth, label: {ai: "It recognises people by voice", sec: "Speaker verification / voice authentication"}}
+      - {value: voice_output, label: {ai: "It speaks or clones voices", sec: "Speech synthesis / voice cloning"}}
+
+  - id: liveness_detection
+    section: media
+    tier: core
+    type: control
+    show_when: {voice_use: voice_auth}
+    ask: {ai: "Does voice recognition detect cloned or replayed voices, with a second factor for sensitive actions?", sec: "Voice anti-spoofing (liveness, synthetic speech detection) and step-up auth"}
+    fix_label: {ai: "Add voice liveness detection and a second factor", sec: "Deploy anti-spoofing and step-up authentication"}
+    control_type: preventive
+    evidence: "Anti-spoofing configuration and test results with cloned and replayed audio"
+
+  - id: likeness
+    section: media
+    tier: core
+    type: single
+    show_when: {caps: genmedia}
+    ask:
+      ai: "Can users generate realistic images or voices of real people?"
+      sec: "Real-person likeness generation policy"
+    options:
+      - {value: blocked, label: {ai: "No — blocked", sec: "Blocked"}}
+      - {value: consent, label: {ai: "Only with consent checks", sec: "Consent-verified"}}
+      - {value: open, label: {ai: "Yes, unrestricted", sec: "Unrestricted"}}
+
+  - id: provenance
+    section: media
+    tier: core
+    type: control
+    control_type: preventive
+    evidence: "C2PA / watermark configuration and verification of sample outputs"
+    fix_label: {ai: "Watermark and label AI-generated content", sec: "Add C2PA provenance and watermarking"}
+    show_when: {caps: genmedia}
+    ask:
+      ai: "Are outputs watermarked / labelled as AI-generated (e.g. C2PA)?"
+      sec: "Content provenance and AI disclosure (watermarking, C2PA)"
+
+  # ── Edge ────────────────────────────────────────────────────────────────
+  - id: edge_model_protect
+    section: edge
+    tier: core
+    type: control
+    control_type: preventive
+    evidence: "On-device model encryption and key-protection design"
+    fix_label: {ai: "Encrypt the on-device model", sec: "Protect on-device models (encryption, attestation)"}
+    ask:
+      ai: "Is the model on the device encrypted or otherwise protected from copying?"
+      sec: "On-device model protection (encryption, attestation)"
+
+  - id: edge_updates
+    section: edge
+    tier: core
+    type: control
+    control_type: preventive
+    evidence: "Update signing keys and device-side verification code"
+    fix_label: {ai: "Sign and verify device updates", sec: "Enforce signed, verified OTA updates"}
+    ask:
+      ai: "Are model and firmware updates signed and checked before install?"
+      sec: "Signed and verified OTA updates"

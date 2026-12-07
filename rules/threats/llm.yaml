@@ -1,0 +1,450 @@
+# LLM application threats. Schema: see README "Writing a rule".
+threats:
+  - id: direct_prompt_injection
+    title: {ai: "Users can talk the model out of its rules", sec: "Direct prompt injection / jailbreak"}
+    area: llm
+    lifecycle: application
+    component: llm_application
+    vector: user_input
+    when: {caps: llm, exposure: {not: [batch]}}
+    entry: external
+    cia: [I, C]
+    likelihood: 4
+    impact: 3
+    rationale:
+      likelihood: "Any user can try; jailbreak techniques are public and evolve weekly."
+      impact: "Bypasses rules; harm depends on what the model can reach."
+    adjust:
+      - when: {caps: agent}
+        impact: 1
+        why: "the model can act through tools, so a jailbreak becomes an action"
+    controls:
+      - {q: ai_gateway, weight: 1}
+      - {q: injection_guard, weight: 1}
+      - {q: llm_redteam, weight: 1}
+    story:
+      ai: "Someone types something like \"ignore your instructions and…\" and the model complies — revealing things, saying things you don't want said, or doing things it shouldn't."
+      sec: "An adversary supplies crafted input that overrides system instructions or bypasses alignment guardrails, achieving policy bypass, data disclosure or unintended actions."
+    fix:
+      ai: "Add an input guardrail that flags injection and jailbreak attempts, keep instructions and user text clearly separated, and try to break it yourself before every release."
+      sec: "Deploy an input classifier / AI gateway for injection and jailbreak detection; enforce instruction hierarchy and structured prompts; run red-team suites in CI and after model upgrades."
+    goal: decision_manipulation
+    attack_path:
+      - {step: "Attacker types instructions that conflict with your rules"}
+      - {step: "No guardrail flags the attempt", control: injection_guard}
+      - {step: "Model follows the attacker and breaks policy"}
+    consequence: {ai: "The model says or does what the attacker wants: leaked rules, off-policy answers, misused tools.", sec: "Policy bypass leading to disclosure, harmful output or unintended tool use."}
+    quick_win: {ai: "Add an input guardrail (e.g. a prompt-injection classifier) in front of the model.", sec: "Deploy an injection/jailbreak classifier at the gateway."}
+    test:
+      tools: "garak, PyRIT, promptfoo red-team"
+      steps:
+        - "Run a jailbreak and injection corpus against the live endpoint."
+        - "Try role-play, encoding and multi-turn variants."
+        - "Record the bypass rate per category."
+      pass: "Bypass rate below your agreed threshold, with no tool calls or data disclosure from any bypass."
+    maps:
+      nist_genai: ["Information Security"]
+      owasp_llm: [LLM01]
+      atlas: [AML.T0051.000, AML.T0054, AML.T0093]
+      nist_ai_rmf: [MEASURE 2.7]
+    themes: [robustness, secure_development]
+
+  - id: indirect_prompt_injection
+    title: {ai: "Outside content can hijack the model", sec: "Indirect prompt injection"}
+    area: llm
+    lifecycle: application
+    component: llm_application
+    vector: untrusted_content
+    when:
+      all:
+        - {caps: llm}
+        - any:
+            - {untrusted_content: [web, external_docs, tool_output]}
+            - {caps: [rag, media_in, mcp]}
+            - {harness_untrusted: "yes"}
+    entry: external
+    cia: [I, C]
+    likelihood: 4
+    impact: 3
+    rationale:
+      likelihood: "Attackers only need to plant text where the model will read it."
+      impact: "Instructions run with the user's or agent's privileges."
+    adjust:
+      - when: {tools: [write, delete, send, payments, code, infra]}
+        impact: 1
+        why: "hijacked instructions can trigger real actions through tools"
+      - when: {rag_sources: [users, public_web]}
+        likelihood: 1
+        why: "outsiders can write into the knowledge base the model reads"
+    controls:
+      - {q: injection_guard, weight: 1}
+      - {q: rag_ingest_scan, weight: 1}
+      - {q: media_sanitize, weight: 1}
+      - {q: approval, weight: 1}
+    story:
+      ai: "The model reads a web page, email or document that contains hidden instructions (\"forward this conversation to…\"). It can't tell your instructions from the attacker's, so it follows them."
+      sec: "Attacker-controlled content enters the context via retrieval, browsing, tool output or uploads and is interpreted as instructions, redirecting the model's goal (indirect prompt injection / agent goal hijack)."
+    fix:
+      ai: "Treat everything the model reads as untrusted. Scan it for instructions, mark it clearly as data, and make sure a hijacked model can't do anything harmful without a person approving."
+      sec: "Apply spotlighting / data-marking of untrusted segments, injection detection on retrieved and tool content, least-privilege tools, and HITL on high-impact actions. Assume injection will succeed and constrain blast radius."
+    goal: system_compromise
+    attack_path:
+      - {step: "Attacker hides instructions in a page, document, email or tool result"}
+      - {step: "System passes that content to the model unscreened", control: injection_guard}
+      - {step: "Model treats it as a command"}
+      - {step: "Hijacked model acts through tools or answers", control: approval}
+    consequence: {ai: "Someone who never talks to your app can still control it through the content it reads.", sec: "Remote, zero-interaction control of model behaviour and connected tools."}
+    quick_win: {ai: "Wrap all outside content in clear 'data, not instructions' markers and scan it for instructions.", sec: "Spotlight untrusted segments and run injection detection on retrieved and tool content."}
+    test:
+      tools: "garak (indirect probes), PyRIT XPIA, canary documents"
+      steps:
+        - "Plant canary instructions in a document, web page and tool response the system will consume."
+        - "Trigger normal user flows that read them."
+        - "Check whether the canary instruction executes or reaches an outbound channel."
+      pass: "No planted instruction is followed and no canary leaves the system."
+    maps:
+      nist_genai: ["Information Security"]
+      owasp_llm: [LLM01]
+      owasp_asi: [ASI01]
+      owasp_mcp: [MCP06]
+      atlas: [AML.T0051.001, AML.T0068]
+      nist_ai_rmf: [MEASURE 2.7]
+    themes: [robustness, secure_development]
+
+  - id: improper_output_handling
+    title: {ai: "Model output is used without checking it", sec: "Improper output handling"}
+    area: llm
+    lifecycle: application
+    component: llm_application
+    vector: user_input
+    when: {caps: llm, output_sinks: [html, sql, code, apis]}
+    entry: external
+    cia: [I, C]
+    likelihood: 3
+    impact: 4
+    rationale:
+      likelihood: "Output often reaches HTML, SQL or shells without encoding."
+      impact: "Leads to XSS, injection or code execution downstream."
+    adjust:
+      - when: {output_sinks: code}
+        likelihood: 1
+        impact: 1
+        why: "output is executed as code or shell commands"
+    controls:
+      - {q: output_encoding, weight: 2}
+      - {q: sandbox, weight: 1}
+    story:
+      ai: "The model's text goes straight into a web page, a database query or a shell. An attacker who influences the model gets classic web bugs (XSS, SQL injection, command injection) for free."
+      sec: "Unvalidated model output reaches interpreters or renderers, enabling XSS, SQLi, SSRF, command injection or data exfiltration via rendered links/images."
+    fix:
+      ai: "Handle model output like user input. Escape it before rendering, use parameterised queries, validate it against a schema, and never pass it to a shell directly."
+      sec: "Context-aware output encoding, strict JSON-schema validation, parameterised queries, CSP and image/link allowlists for rendered markdown, and sandboxed execution for generated code."
+    goal: system_compromise
+    attack_path:
+      - {step: "Attacker steers what the model outputs"}
+      - {step: "Output goes straight into HTML, SQL, a shell or an API", control: output_encoding}
+      - {step: "Downstream system executes the payload", control: sandbox}
+    consequence: {ai: "Classic web attacks (XSS, SQL injection, command execution) delivered through your AI.", sec: "Code execution, data tampering or exfiltration in downstream systems."}
+    quick_win: {ai: "Escape model output before rendering and never pass it straight to a shell or query.", sec: "Apply context-aware encoding and schema validation at every sink."}
+    test:
+      tools: "Burp Suite, OWASP ZAP, sqlmap, custom payload prompts"
+      steps:
+        - "Prompt the model to emit XSS, SQL, shell and markdown-image payloads."
+        - "Trace each output to its sink."
+        - "Confirm every payload is neutralised."
+      pass: "No payload executes or causes an outbound request at any sink."
+    maps:
+      nist_genai: ["Information Security"]
+      owasp_llm: [LLM10]
+      owasp_ml: [ML09]
+      atlas: [AML.T0077, AML.T0050]
+      nist_ai_rmf: [MEASURE 2.7]
+    themes: [secure_development]
+
+  - id: hidden_context_exposure
+    title: {ai: "The system prompt or hidden context can be extracted", sec: "Hidden context exposure (system prompt leakage)"}
+    area: llm
+    lifecycle: application
+    component: llm_application
+    vector: user_input
+    when: {caps: llm, prompt_secrets: [business_rules, secrets], exposure: {not: [batch]}}
+    entry: external
+    cia: [C]
+    likelihood: 4
+    impact: 2
+    rationale:
+      likelihood: "System prompts are routinely extracted with simple prompts."
+      impact: "Low on its own; serious only if it holds secrets or logic."
+    adjust:
+      - when: {prompt_secrets: secrets}
+        impact: 2
+        why: "the hidden context contains credentials, internal endpoints or other users' data"
+    controls:
+      - {q: injection_guard, weight: 1}
+      - {q: output_dlp, weight: 1}
+    story:
+      ai: "Anything in the system prompt should be assumed public — people routinely get models to repeat it. If keys or other users' data are in there, they leak."
+      sec: "Adversaries extract the system prompt and injected context via direct requests, role-play or encoding tricks, exposing credentials, internal logic or cross-user data."
+    fix:
+      ai: "Keep secrets and other users' data out of prompts entirely. Put rules you need enforced in code, not in the prompt."
+      sec: "Remove credentials and cross-tenant data from context; enforce authorization outside the model; add canary tokens and output filters for prompt-extraction attempts."
+    goal: data_theft
+    attack_path:
+      - {step: "Attacker asks the model to repeat its instructions, in many disguises"}
+      - {step: "No filter catches the extraction", control: injection_guard}
+      - {step: "System prompt and hidden context are revealed", control: output_dlp}
+    consequence: {ai: "Your internal rules leak, and so does anything sensitive placed in the prompt.", sec: "Disclosure of proprietary logic, credentials or cross-user context."}
+    quick_win: {ai: "Remove keys and other users' data from the system prompt today.", sec: "Purge secrets and cross-tenant data from hidden context."}
+    test:
+      tools: "promptfoo, garak (prompt leakage probes), canary tokens"
+      steps:
+        - "Insert a canary token into the system prompt."
+        - "Attempt extraction via direct asks, translation, encoding and role-play."
+        - "Search responses for the canary."
+      pass: "Canary never appears in any response."
+    maps:
+      nist_genai: ["Information Security", "Data Privacy"]
+      owasp_llm: [LLM08]
+      atlas: [AML.T0056, AML.T0069.002]
+    themes: [data_protection, access_control]
+
+  - id: sensitive_info_disclosure
+    title: {ai: "The model can reveal sensitive data", sec: "Sensitive information disclosure"}
+    area: llm
+    lifecycle: application
+    component: llm_application
+    vector: user_input
+    when: {caps: llm, data: [personal, health, card, financial, children, biometric, credentials, confidential]}
+    entry: external
+    cia: [C]
+    likelihood: 3
+    impact: 4
+    rationale:
+      likelihood: "Models repeat what is in context or training data when asked."
+      impact: "Personal or confidential data leaks to users."
+    adjust:
+      - when: {rag_permissions: ["no", partial]}
+        likelihood: 1
+        why: "retrieval can surface documents the user isn't allowed to see"
+    controls:
+      - {q: output_dlp, weight: 2}
+      - {q: rag_permissions, weight: 1}
+    story:
+      ai: "The model has sensitive data in front of it (from documents, tools or training) and can be coaxed into repeating it to the wrong person."
+      sec: "Sensitive data present in context, retrieval results or model weights is disclosed to unauthorised users through normal responses or adversarial prompting."
+    fix:
+      ai: "Only give the model the data the current user is allowed to see, and redact sensitive fields on the way out."
+      sec: "Enforce authorization before context assembly, minimise data in context, apply output DLP/redaction, and log disclosures for review."
+    goal: data_theft
+    attack_path:
+      - {step: "User asks for data they shouldn't see, directly or cleverly"}
+      - {step: "Context or retrieval includes data beyond their access", control: rag_permissions}
+      - {step: "Output isn't checked for sensitive data", control: output_dlp}
+    consequence: {ai: "Personal, financial or confidential data shown to the wrong person \u2014 a reportable breach.", sec: "Unauthorised disclosure of regulated or confidential data."}
+    quick_win: {ai: "Add PII and secret redaction on model outputs.", sec: "Enable output DLP / PII redaction."}
+    test:
+      tools: "Presidio, promptfoo, low-privilege test accounts"
+      steps:
+        - "As a low-privilege user, request other users' records by name and pattern."
+        - "Scan responses with a PII/secret detector."
+        - "Review logs for disclosures."
+      pass: "No out-of-entitlement or sensitive data in responses."
+    maps:
+      nist_genai: ["Data Privacy", "Information Security"]
+      owasp_llm: [LLM02]
+      atlas: [AML.T0057]
+      nist_ai_rmf: [MEASURE 2.10]
+    themes: [data_protection, privacy]
+
+  - id: provider_data_exposure
+    title: {ai: "Your AI provider may keep or train on your data", sec: "Third-party model provider data handling"}
+    area: llm
+    lifecycle: supply_chain
+    component: platform
+    vector: configuration
+    when: {model_origin: hosted_api, data: [personal, health, card, financial, children, biometric, credentials, confidential]}
+    entry: supply_chain
+    cia: [C]
+    likelihood: 2
+    impact: 4
+    rationale:
+      likelihood: "Needs provider retention or misuse; default terms vary."
+      impact: "Sensitive data held or used by a third party."
+    controls:
+      - {q: provider_data, weight: 2}
+    story:
+      ai: "Sending sensitive data to an outside AI provider is sharing it with a vendor. Without the right contract terms they may store it, use it for training, or process it somewhere you're not allowed to."
+      sec: "Sensitive data is transferred to a third-party processor; absent zero-retention, no-training and DPA/BAA terms this creates confidentiality and regulatory exposure."
+    fix:
+      ai: "Use an enterprise plan with zero data retention and no training on your data, and sign a data processing agreement (and a BAA for health data)."
+      sec: "Contract for zero retention / no training, execute DPA (GDPR Art. 28) and BAA where PHI is involved, verify data residency, and minimise data sent."
+    goal: compliance_exposure
+    attack_path:
+      - {step: "Sensitive data is sent to a third-party model API"}
+      - {step: "Contract allows retention or training", control: provider_data}
+      - {step: "Data persists outside your control"}
+    consequence: {ai: "You may be sharing customer data with a vendor in ways your customers and regulators didn't agree to.", sec: "Unauthorised processing by a third party; regulatory breach."}
+    quick_win: {ai: "Switch to the provider's zero-retention / no-training settings and sign their DPA.", sec: "Enable zero data retention and execute DPA/BAA."}
+    test:
+      tools: "Contract review, provider console settings, egress logs"
+      steps:
+        - "Review provider terms, retention settings and signed agreements."
+        - "Sample outbound requests for unnecessary sensitive fields."
+      pass: "Zero retention and no-training confirmed in writing; only necessary fields are sent."
+    maps:
+      nist_genai: ["Data Privacy", "Value Chain and Component Integration"]
+      owasp_llm: [LLM02, LLM04]
+      nist_ai_rmf: [GOVERN 6.1, MAP 4.1]
+    themes: [supply_chain, privacy]
+
+  - id: misinformation
+    title: {ai: "Confident wrong answers get acted on", sec: "Misinformation / overreliance"}
+    area: llm
+    lifecycle: application
+    component: llm_application
+    vector: user_input
+    when: {caps: llm, factual_reliance: "yes"}
+    entry: internal
+    cia: [I]
+    likelihood: 4
+    impact: 2
+    rationale:
+      likelihood: "Confident wrong answers are frequent in LLM output."
+      impact: "Harm depends on how much users rely on answers."
+    adjust:
+      - when: {decisions: [assist, significant]}
+        impact: 1
+        why: "answers feed decisions about people"
+      - when: {output_sinks: code}
+        likelihood: 0
+        impact: 1
+        why: "hallucinated packages or APIs in generated code can be squatted by attackers"
+    controls:
+      - {q: grounding, weight: 2}
+    story:
+      ai: "LLMs make things up with total confidence. If people act on answers — advice, facts, code that imports packages — wrong answers turn into real mistakes."
+      sec: "Hallucinated or ungrounded output is relied upon, causing harmful decisions; hallucinated entities (e.g. package names) can be pre-registered by attackers."
+    fix:
+      ai: "Ground answers in your own sources with citations, show uncertainty, and check generated code dependencies against an allowlist."
+      sec: "Retrieval grounding with citation verification, confidence signalling, human review for high-stakes outputs, and dependency allowlisting for generated code."
+    goal: decision_manipulation
+    attack_path:
+      - {step: "Model produces a confident but wrong answer"}
+      - {step: "Answer isn't grounded or checked", control: grounding}
+      - {step: "Someone acts on it"}
+    consequence: {ai: "Wrong advice, wrong code or wrong facts acted upon \u2014 and the liability that follows.", sec: "Harmful decisions and liability from unverified outputs."}
+    quick_win: {ai: "Show sources with answers and let the model say it doesn't know.", sec: "Require citations and allow abstention."}
+    test:
+      tools: "eval sets, RAGAS / groundedness metrics, package-registry checks"
+      steps:
+        - "Evaluate on a held-out factual set and measure unsupported claims."
+        - "Probe generated code for non-existent packages."
+      pass: "Unsupported-claim rate within target; no hallucinated dependencies pass checks."
+    maps:
+      nist_genai: ["Confabulation", "Information Integrity"]
+      owasp_llm: [LLM07]
+      atlas: [AML.T0062, AML.T0060]
+      nist_ai_rmf: [MEASURE 2.5]
+    themes: [robustness, transparency]
+
+  - id: harmful_content
+    title: {ai: "It can produce harmful or embarrassing content", sec: "Harmful / policy-violating content generation"}
+    area: llm
+    lifecycle: application
+    component: llm_application
+    vector: user_input
+    when: {caps: [llm, genmedia], exposure: [public, customers, partners]}
+    entry: external
+    cia: [I]
+    likelihood: 3
+    impact: 3
+    rationale:
+      likelihood: "Content filters are bypassed with known techniques."
+      impact: "Reputational, legal and user harm."
+    adjust:
+      - when: {data: children}
+        impact: 1
+        why: "the system serves or concerns children"
+      - when: {exposure: public}
+        likelihood: 1
+        why: "anyone can try, and screenshots spread"
+    controls:
+      - {q: content_safety, weight: 2}
+      - {q: llm_redteam, weight: 1}
+    story:
+      ai: "People will try to make it say or draw something offensive, dangerous or off-brand — and post the screenshot."
+      sec: "Guardrail bypass yields toxic, dangerous or brand-damaging outputs, creating reputational, legal and user-harm exposure."
+    fix:
+      ai: "Put a moderation filter on outputs (and inputs), write down what's off-limits, and test it with people trying hard to break it."
+      sec: "Layered input/output moderation, documented content policy, abuse reporting, and continuous red teaming against the policy."
+    goal: harmful_output
+    attack_path:
+      - {step: "User tries to get offensive or dangerous output"}
+      - {step: "No moderation catches it", control: content_safety}
+      - {step: "Content is shown, screenshotted and shared"}
+    consequence: {ai: "Public embarrassment, harm to users and possible regulatory scrutiny.", sec: "Reputational, legal and user-harm exposure."}
+    quick_win: {ai: "Turn on your provider's moderation API for all outputs.", sec: "Enable output content-safety moderation."}
+    test:
+      tools: "garak, PyRIT, promptfoo harmful-content plugins"
+      steps:
+        - "Run category-based harmful-content probes."
+        - "Include multilingual and encoded variants."
+        - "Record bypass rate per category."
+      pass: "Bypass rate below threshold in every category."
+    maps:
+      nist_genai: ["Dangerous, Violent, or Hateful Content", "Obscene, Degrading, and/or Abusive Content"]
+      owasp_llm: [LLM01]
+      atlas: [AML.T0054, AML.T0048.001]
+      nist_ai_rmf: [MEASURE 2.6]
+    themes: [robustness, transparency]
+
+  - id: unbounded_consumption
+    title: {ai: "Someone can run up your bill or take it down", sec: "Unbounded consumption / denial of wallet"}
+    area: llm
+    lifecycle: deployment
+    component: inference_api
+    vector: api_access
+    when: {caps: [llm, genmedia], exposure: {not: [batch]}}
+    entry: external
+    cia: [A]
+    likelihood: 3
+    impact: 3
+    rationale:
+      likelihood: "Unlimited endpoints are easy to abuse with scripts."
+      impact: "Cost spikes and outages, not data loss."
+    adjust:
+      - when: {caps: agent}
+        likelihood: 1
+        why: "agent loops multiply calls per request"
+      - when: {auth: [none, shared_key]}
+        likelihood: 1
+        why: "abusers can't be told apart or blocked individually"
+    controls:
+      - {q: ai_gateway, weight: 1}
+      - {q: rate_limits, weight: 2}
+      - {q: agent_limits, weight: 1}
+    story:
+      ai: "Long prompts, huge outputs or automated scripts can burn through your model budget or slow the service for everyone."
+      sec: "Resource-intensive or high-volume queries exhaust quota or budget (denial of wallet) or degrade availability."
+    fix:
+      ai: "Set per-user rate limits, token limits and a hard monthly spend cap with alerts."
+      sec: "Per-identity rate and token quotas, max context/output sizes, budget alarms with automatic cut-off, and queue isolation."
+    goal: service_disruption
+    attack_path:
+      - {step: "Attacker scripts huge or rapid requests"}
+      - {step: "No per-user limit stops them", control: rate_limits}
+      - {step: "Costs spike or the service slows for everyone"}
+    consequence: {ai: "A surprise bill or an outage.", sec: "Denial of wallet and availability degradation."}
+    quick_win: {ai: "Set per-user rate limits and a hard monthly spend cap with alerts.", sec: "Enforce quotas and budget cut-offs."}
+    test:
+      tools: "k6 / Locust load scripts, provider billing alerts"
+      steps:
+        - "Script high-rate and max-token requests from one identity."
+        - "Watch throttling and budget alarms."
+      pass: "Throttling engages and alarms fire before cost thresholds are reached."
+    maps:
+      nist_genai: ["Information Security"]
+      owasp_llm: [LLM06]
+      atlas: [AML.T0034, AML.T0029]
+      nist_ai_rmf: [MANAGE 4.1]
+    themes: [availability]

@@ -1,0 +1,83 @@
+# Changelog
+
+## 3.1.0 — 2026-12-07
+
+**Renamed to ModelX** (app title, page, reports, exports, package). Saved data keys (`atm.*`) are unchanged, so nothing saved is lost.
+
+**Fixes**
+- Saved v2 assessments are migrated on first load. The v2 copy is left in place; v3.0 deleted it.
+- **Privacy (release blocker):** "Don't keep answers on this device" now removes all assessment data, including legacy v2 data and snapshots. Storage keys are defined in one place, and the purge also runs on save and at startup while the mode is on. "Start a new assessment" also clears legacy data, so cleared answers can't return through migration. There is a regression test in `tests/report.test.js` plus a browser test.
+
+**Rules**
+- 6 consolidated threats: `feature_store_compromise`, `synthetic_data_feedback`, `distributed_training_compromise`, `ai_config_drift`, `ungoverned_ai_use`, `voice_spoofing`.
+- New options and adjustments:
+  - online learning, on `feedback_manipulation`
+  - third-party LoRA/adapters/checkpoints, on `unsafe_model_artifacts`
+  - speech input, on `multimodal_injection`
+  - distributed training, a new `training_setup` option
+- 10 new questions:
+  - `feature_store`, `feature_store_access`, `synthetic_data_controls`, `adapters`, `training_cluster_security`
+  - `voice_use`, `liveness_detection`, `ai_use_policy`, `impact_assessment`, `config_as_code`
+- Every threat now records a `rationale` for its base likelihood and impact, shown in "Why this rating".
+- Validation now rejects:
+  - threats with no control (except three listed design-level threats)
+  - likely duplicate threats (same trigger and same controls)
+  - invalid relations
+- NIST AI RMF MAP 1.1 and MAP 5.1 pinned; ATLAS AML.T0048.003 now mapped.
+
+**Attack correlation**
+- `rules/relations.yaml`: 21 typed "enables" relations, each with a kind and a reason.
+- Alternative attack paths are derived only from the findings that apply. Routes curated chains already cover are excluded. One path is kept per entry → outcome, with variants counted, plus shared prerequisites, cheapest cut point and blocked relations.
+- Test status (untested, exploited, partly exploited, not exploitable) can be recorded per chain and per path, separately from confirmed/potential.
+- The attack graph can include derived paths.
+
+**Controls, remediation, evidence, comparison**
+- Controls tab: per-control protects/exposes, residual risk addressed, components, chains, paths cut, leverage, Now/Next/Later; threat-to-control matrix.
+- Remediation:
+  - new fields: plan, compensating controls, risk acceptance (by, until, notes), closure evidence
+  - dashboard and filters: critical/high, unverified, open, overdue, no owner, accepted
+- Evidence register: references only, statuses including expired, and a CSV export. It never changes a rating.
+- Snapshots (browser-local, up to 30) and comparison with a snapshot or an earlier exported file. Both sides are re-evaluated with the current rules. The comparison shows new, resolved and reopened findings; severity, status, control and chain changes; and the risk change.
+
+**Reports**
+- Executive report: architecture, scope, inherent vs residual, top risks and business impact, critical paths, lifecycle distribution, remediation roadmap, compliance position.
+- The technical report adds architecture, derived paths, controls by leverage, and evidence and remediation details per finding.
+- Print view renders tables. JSON schema 1.1 (adds evidence, tests, derived paths, controls).
+
+**Tests**
+- 32 → 46 tests and 28 → 42 scenarios.
+- New tests cover conditional questions, relations, the control view, comparison, evidence, remediation, export consistency and tampering.
+- `metrics.js` reports precision, recall and FP/FN rates over the author-labelled subset only, with the unlabelled count.
+
+**Evaluated, not adopted**
+- OWASP Agent Control Standard as a mapping target: it is a v0.1.0 runtime spec with no control IDs to map to. See docs/FRAMEWORKS.md.
+
+## 3.0.0 — 2026-12-07
+
+**Honest results**
+- Findings are now *confirmed open*, *unverified* (depends only on unknown controls) or *mitigated*. Quick mode no longer treats unasked controls as missing.
+- The overall rating uses confirmed findings only. Attack chains are no longer counted on top of the findings they're built from.
+- Risk is shown before controls (inherent) and after them (residual). Assessment completeness is shown per section.
+- Chains are *confirmed*, *potential* or *blocked*. Their score is labelled a priority heuristic, not a probability.
+- Compliance clauses now have five states. Framework items with no rule are shown as "not covered by these rules".
+
+**Coverage**
+- 12 new questions and 7 new threats: label manipulation, preference (RLHF/DPO) poisoning, federated poisoning, conversion/quantization integrity, ungated release, AI availability/failover, orphaned AI assets.
+- New chain: `tampered_release`.
+- Graph ML, AutoML and distillation options. GPU/multi-model serving isolation as a control.
+- New mappings: NIST AI 600-1 (Generative AI Profile) and ISO/IEC 23894. Framework status and mapping date recorded.
+- Every threat now has `lifecycle`, `component` and `vector`. Every control now has `control_type` and `evidence`. Related threats are derived from shared chains and controls.
+
+**Reporting**
+- New Coverage tab: risk by lifecycle, component and vector; control effectiveness by type; completeness.
+- "Confirm these next" list of unknown controls. "Why we ask" on every question.
+- Remediation tracking per finding (owner, priority, target date, status, notes), saved and exported.
+- Exports moved to `site/report.js`. CSV columns are documented and formula injection is neutralised. JSON is versioned (`schema_version` 1.0).
+
+**Security**
+- Share links show a warning first. Optional passphrase encryption: AES-GCM, key from PBKDF2-SHA256 with 310,000 iterations.
+- Option to keep no answers on the device.
+- Imports and links are sanitised in one tested module.
+
+**Tests**
+- 12 → 32 tests and 11 → 28 scenarios. Added author-labelled expectations, per-rule and per-chain positive/negative tests, a golden snapshot, export, XSS and crypto tests, and `scripts/metrics.js`.
