@@ -106,12 +106,6 @@ test("comparison: resolved, new, reopened, severity and control changes", () => 
   assert.ok(md.includes("Control status changes"));
 });
 
-test("test results on paths are validated", () => {
-  const t = RP.sanitizeTests(R, { hijack_to_exfiltration: { status: "exploited", date: "2026-12-01" }, "p:direct_prompt_injection>unbounded_consumption": { status: "not_exploitable" },
-    "p:nope>x": { status: "exploited" }, unknown_chain: { status: "exploited" }, persistent_hijack: { status: "pwned" } });
-  assert.deepEqual(Object.keys(t).sort(), ["hijack_to_exfiltration", "p:direct_prompt_injection>unbounded_consumption"]);
-});
-
 test("snapshots: tampered local storage is sanitised", () => {
   const junk = [null, 5, { id: "snap-zzzz", answers: { caps: ["llm"], __proto__: { x: 1 } }, recorded: { statuses: { direct_prompt_injection: "open", evil: "open", sensitive_info_disclosure: "<b>" } }, label: "<script>" },
     { id: "../../x", answers: { caps: ["llm"] } }, { id: "snap-empty", answers: { nope: 1 } }];

@@ -11,7 +11,7 @@
 | Rule validation (§3) | Implemented | Invalid conditions; unknown controls and framework IDs; threats without controls; duplicate triggers; unused questions; unreachable rules |
 | Question quality (§4) | Implemented | Every conditional question is shown and hidden in some scenario. "Why we ask" is derived from the rules. Four answer states |
 | Scoring (§5) | Implemented | Inherent and residual risk, completeness, confidence (as share of known controls) and control effectiveness, each separate. No probabilities |
-| Attack correlation (§6) | Implemented | Curated chains plus relation-derived paths from actual findings. Confirmed, potential and blocked states; tested status recorded separately; alternative paths, shared prerequisites, disruption points |
+| Attack correlation (§6) | Implemented | Curated chains plus relation-derived paths from actual findings. Confirmed, potential and blocked states; alternative paths, shared prerequisites, disruption points |
 | Control-centric view (§6) | Implemented | Table, leverage, priority, matrix |
 | Framework traceability (§7) | Implemented | Version, status and date per framework; five compliance states. ACS evaluated, not adopted |
 | Reports and visualisations (§8) | Implemented | Executive and technical reports. Visuals: lifecycle, component, vector, control effectiveness, completeness, graph, matrix. A business-criticality chart was omitted because one assessment has one value |
@@ -37,7 +37,7 @@
 
 ## v3.1 test results
 
-- `npm test`: **50 / 50 passing** (includes the no-storage regression for legacy v2 data). `tests/browser-nostore.py`: PASS.
+- `npm test`: **48 / 48 passing** (includes the no-storage regression for legacy v2 data). `tests/browser-nostore.py`: PASS.
 - `node scripts/metrics.js`:
   - 86/86 threats and 20/20 chains confirmed in some scenario; all 21 relations exercised.
   - Detection against author labels: TP 80, FN 0, FP 0, TN 17, plus **660 unlabelled findings that were not judged**.

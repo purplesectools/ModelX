@@ -2,7 +2,7 @@
 
 **What the app does**
 - Runs only in your browser. The CSP blocks all network connections (`connect-src 'none'`), external scripts and inline scripts. Fonts load only from the site itself (`font-src 'self'`). The app makes no analytics or API calls.
-- Stores answers, test results and snapshots in this browser's local storage. A setting turns this off: all assessment data is removed, including snapshots and data left by earlier versions (such as v2), and nothing is saved until it's turned back on. Turning the setting on also removes data an older version writes later.
+- Stores answers and snapshots in this browser's local storage. A setting turns this off: all assessment data is removed, including snapshots and data left by earlier versions (such as v2), and nothing is saved until it's turned back on. Turning the setting on also removes data an older version writes later.
 - Sanitises everything it reads (storage, files, links) against the rule set. Unknown questions, options and ids are dropped, and free text is length-limited and stripped of control characters.
 - Escapes all text before inserting it into HTML. CSV cells that start with `= + - @` are prefixed to stop spreadsheet formula injection.
 

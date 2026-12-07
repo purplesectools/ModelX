@@ -14,12 +14,15 @@
 - The report header is a single cover card: rating panel, one row of figures, and one status line with "Continue answering".
 
 **Report navigation and clarity**
+- **Safeguards, explained:** "Not in place" is replaced by explicit safeguard states: *Missing safeguard* (you answered No), *Partial safeguard*, *Unconfirmed safeguard* (not answered yet) and *Safeguard in place*. Each shows the safeguard, your answer and a plain-language tooltip.
+- **Finding detail in tabs:** Overview (what can happen, what the attacker gets, key figures, your safeguards, related risks, why this rating) · Attack path (numbered steps with the safeguard under each) · How to fix (quick win, full fix, safeguards to add) · How to test (test plan, evidence table) · Frameworks (one table).
 - The report sections are one prominent tab strip at the top of the report, sticky while scrolling: Overview · Risks · Attack paths · Attack graph · Controls · Frameworks · Compliance · Coverage · Compare & export. Overview is the default. The full cover appears on Overview; other tabs show a compact header.
 - Quick wins moved into Controls. Compare moved into Compare & export.
 - **Frameworks:** pick a framework (pills with triggered/total counts). Items are grouped as *confirmed gap*, *needs confirming*, *covered by your controls*, *not triggered* and *not covered by these rules*. Each item lists the actual findings that trigger it; click one to open it in Risks.
 - **Settling unverified risks:** the Risks tab opens with the control questions that would settle the most unverified risks, answerable in place. Every unverified finding shows its own questions. In Quick mode, answering a Thorough-only control now counts.
 
 **Removed**
+- The "Tested?" status on attack chains and paths.
 - The evidence register (records, statuses, CSV). Each control still describes the evidence that would prove it.
 - Remediation tracking (owner, priority, target date, status, risk acceptance, closure evidence), with its tab, filters, form and CSV columns. ModelX is a threat-modelling tool, not a ticket tracker: export findings (CSV or JSON) into your own tracker. Remediation data in older saved files is ignored.
 
@@ -57,7 +60,6 @@
 **Attack correlation**
 - `rules/relations.yaml`: 21 typed "enables" relations, each with a kind and a reason.
 - Alternative attack paths are derived only from the findings that apply. Routes curated chains already cover are excluded. One path is kept per entry → outcome, with variants counted, plus shared prerequisites, cheapest cut point and blocked relations.
-- Test status (untested, exploited, partly exploited, not exploitable) can be recorded per chain and per path, separately from confirmed/potential.
 - The attack graph can include derived paths.
 
 **Controls, remediation, evidence, comparison**

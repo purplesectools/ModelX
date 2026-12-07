@@ -12,13 +12,12 @@
   const FW_SHORT = { owasp_llm: "OWASP LLM", owasp_ml: "OWASP ML", owasp_asi: "OWASP Agentic", owasp_mcp: "OWASP MCP", atlas: "MITRE ATLAS", nist_ai_rmf: "NIST AI RMF", nist_genai: "NIST AI 600-1" };
   const AREA = { llm: "LLM", rag: "RAG", agent: "Agent", mcp: "MCP", harness: "Harness", training: "Model & training", media: "Media", edge: "Edge", platform: "Platform" };
   const PERSONA = { ai: "AI engineer", sec: "Pen tester / security" };
-  const STATUS_TXT = { missing: "Not in place", partial: "Partly in place", unknown: "Unknown", in_place: "In place" };
+  // A "safeguard" is a control that would stop an attack step. Wording used in the UI and reports.
+  const STATUS_TXT = { missing: "Missing safeguard", partial: "Partial safeguard", unknown: "Unconfirmed safeguard", in_place: "Safeguard in place" };
   const FINDING_STATUS = { open: "Confirmed open", unverified: "Unverified", mitigated: "Mitigated" };
   const CHAIN_STATUS = { confirmed: "Confirmed", potential: "Potential", blocked: "Blocked" };
   const LIMITS = { project: 120, owner: 80, notes: 1000, short: 500 };
   const DATE = /^\d{4}-\d{2}-\d{2}$/;
-  const TEST_STATUS = ["untested", "exploited", "partially_exploited", "not_exploitable"];
-  const TEST_STATUS_TXT = { untested: "Untested", exploited: "Exploited in test", partially_exploited: "Partly exploited", not_exploitable: "Not exploitable in test" };
   const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
   const oneLine = (v, n) => cleanText(v, n).replace(/[\r\n]+/g, " ");
   const today = () => new Date().toISOString().slice(0, 10);
@@ -60,22 +59,6 @@
   function setNoStore(storage, on) {
     if (on) { storage.setItem(STORAGE.noStore, "1"); return purgeAssessmentData(storage); }
     storage.removeItem(STORAGE.noStore); return [];
-  }
-
-  /** Test results recorded against attack chains and derived paths. */
-  function sanitizeTests(R, t) {
-    const out = {};
-    if (!t || typeof t !== "object" || Array.isArray(t)) return out;
-    const chainIds = new Set(R.chains.map((c) => c.id));
-    for (const [id, v] of Object.entries(t)) {
-      const ok = chainIds.has(id) || (/^p:[a-z0-9_>]+$/.test(id) && id.slice(2).split(">").every((x) => has(R.tById, x)));
-      if (!ok || !v || typeof v !== "object" || !TEST_STATUS.includes(v.status)) continue;
-      const x = { status: v.status };
-      if (typeof v.date === "string" && DATE.test(v.date)) x.date = v.date;
-      if (v.notes) x.notes = cleanText(v.notes, LIMITS.notes);
-      out[id] = x;
-    }
-    return out;
   }
 
   /** Saved assessment versions, kept in this browser only. */
@@ -163,14 +146,14 @@
     return L.join("\n");
   }
 
-  /** Parse a saved answers / result file. Returns { project, answers, tests } or throws. */
+  /** Parse a saved answers / result file. Returns { project, answers } or throws. */
   function parseSaved(R, txt) {
     if (typeof txt !== "string" || txt.length > 2000000) throw new Error("File too large");
     const d = JSON.parse(txt);
     if (!d || typeof d !== "object") throw new Error("Not an answers file");
     const answers = sanitizeAnswers(R, d.answers);
     if (!Object.keys(answers).length) throw new Error("No recognised answers");
-    return { project: cleanText(d.project || "", LIMITS.project).replace(/[\r\n]/g, " "), answers, tests: sanitizeTests(R, d.tests), rulesVersion: oneLine((d.tool && d.tool.rules) || d.rulesVersion || "", 20) };
+    return { project: cleanText(d.project || "", LIMITS.project).replace(/[\r\n]/g, " "), answers, rulesVersion: oneLine((d.tool && d.tool.rules) || d.rulesVersion || "", 20) };
   }
 
   // ── Share links ──────────────────────────────────────────────────────────
@@ -319,10 +302,8 @@
     const P = res.paths || { paths: [] };
     if (P.paths.length) {
       L.push("## Alternative attack paths (derived from relations between your findings)", "", `${P.distinct} distinct entry→outcome paths${P.truncated ? `, top ${P.paths.length} shown` : ""}; ${P.covered} route(s) already covered by the chains above. Each step names the relation and why it enables the next.`, "");
-      const tests = m.tests || {};
       for (const p of P.paths) {
-        const ts = tests[p.id] ? TEST_STATUS_TXT[tests[p.id].status] : "Untested";
-        L.push(`### [${CHAIN_STATUS[p.status]} · priority ${p.priority} · ${ts}] ${p.nodes.map((id) => titleOf(res, id)).join(" → ")}`, "");
+        L.push(`### [${CHAIN_STATUS[p.status]} · priority ${p.priority}] ${p.nodes.map((id) => titleOf(res, id)).join(" → ")}`, "");
         p.edges.forEach((e) => L.push(`- ${titleOf(res, e.from)} → ${titleOf(res, e.to)} (${e.kind.replace(/_/g, " ")}): ${e.why}`));
         L.push(`- Cheapest place to cut: ${titleOf(res, p.nodes[p.cutAt])}${p.variants ? ` · ${p.variants} other route(s) between the same entry and outcome` : ""}`, "");
       }
@@ -406,7 +387,7 @@
       tool: { name: "ModelX", engine: res.engine, rules: m.rulesVersion || "" },
       frameworks: Object.fromEntries(Object.entries(R.frameworks).map(([k, v]) => [k, { label: v.label, version: v.version, status: v.status || "", mapped_on: v.mapped_on || "" }])),
       project: m.project || "", mode: res.mode, persona: res.persona,
-      answers: res.answers, tests: m.tests || {},
+      answers: res.answers,
       result: {
         overall: res.overall, potential_overall: res.potentialOverall, inherent_overall: res.inherentOverall,
         counts: res.counts, unverified_counts: res.unverifiedCounts, risk_totals: res.riskTotals,
@@ -424,8 +405,7 @@
     encodePlain, encodeEncrypted, readHash, decrypt, b64urlEncode, b64urlDecode,
     toMarkdown, toCSV, toJSON, CSV_COLUMNS, csvCell, RESULT_SCHEMA_VERSION,
     STORAGE, purgeAssessmentData, setNoStore,
-    sanitizeTests, sanitizeSnapshots, makeSnapshot, compare, comparisonMarkdown,
-    TEST_STATUS, TEST_STATUS_TXT,
+    sanitizeSnapshots, makeSnapshot, compare, comparisonMarkdown,
     FW_SHORT, AREA, PERSONA, STATUS_TXT, FINDING_STATUS, CHAIN_STATUS, PBKDF2_ITERATIONS,
   };
 });

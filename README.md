@@ -10,7 +10,7 @@ Free, deterministic threat modelling for **any AI or ML system**. Describe your 
 - **Framework mapping:** OWASP Top 10 for LLM Applications (2026, with the 2025 IDs alongside), OWASP ML Security Top 10, OWASP Top 10 for Agentic Applications (2026), OWASP MCP Top 10, MITRE ATLAS (2026.07), NIST AI RMF and NIST AI 600-1 (Generative AI Profile). Framework items the rules don't cover are listed, not hidden.
 - **Compliance impact:** EU AI Act (including Annex III high-risk signals from sector and decision answers), GDPR / UK GDPR, India DPDP Act, CCPA / CPRA, HIPAA and PCI DSS, triggered by your data, sector and jurisdictions, plus ISO/IEC 42001, ISO/IEC 23894, ISO/IEC 27001, SOC 2 and NIST AI RMF if you target them. Every clause gets one of five states: no gaps found, gaps found, not assessed, not applicable, or outside this tool. A missing threat is never treated as proof of compliance.
 - **Two personas:** **AI engineer** (plain language, what to change, quick wins) and **Pen tester / security engineer** (attack paths, test plans, tools, evidence sources and framework IDs first).
-- **Alternative attack paths:** derived from typed relations between *your* findings (initial access, execution, credential access, lateral movement, exfiltration…), with alternative routes to the same outcome, shared prerequisites, the cheapest place to cut, blocked relations and a test-result record for each path.
+- **Alternative attack paths:** derived from typed relations between *your* findings (initial access, execution, credential access, lateral movement, exfiltration…), with alternative routes to the same outcome, shared prerequisites, the cheapest place to cut, and blocked relations.
 - **Controls view:** for each control, the risks it protects, the risks it leaves exposed, the components affected, the chains and paths it cuts, its leverage and a Now/Next/Later priority; plus a threat-to-control matrix.
 - **Compare versions:** save snapshots in the browser or load an earlier export, then see new, resolved and reopened findings, severity and control changes, chain changes and the change in risk.
 - **Coverage:** assessment completeness by section; risk by lifecycle stage, component and attack vector; control effectiveness by type (preventive, detective, corrective).
@@ -85,7 +85,7 @@ Inter and Plus Jakarta Sans are bundled under `site/fonts` (SIL Open Font Licens
 
 ```bash
 npm install
-npm test        # validate rules, rebuild site/rules.js, run the quality gate (50 tests)
+npm test        # validate rules, rebuild site/rules.js, run the quality gate (48 tests)
 node scripts/metrics.js   # coverage counts and author-expectation agreement
 npm run serve   # optional local web server
 ```

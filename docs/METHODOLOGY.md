@@ -97,8 +97,6 @@ The **cheapest place to cut** is the node with the fewest non-in-place controls.
 - blocked relations
 - the paths each control is on, and the ones it alone cuts
 
-**Testing status is separate from answer status.** Any chain or path can be marked untested, exploited, partly exploited or not exploitable. That record is reported, but it doesn't change the computed status.
-
 ### Priority (heuristic)
 
 ```

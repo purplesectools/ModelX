@@ -16,7 +16,7 @@
   const LABEL = (k) => String(k || "").replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase()).replace(/\b(llm|api|ai|ml|rag|mcp)\b/gi, (w) => w.toUpperCase());
 
   // ── State ────────────────────────────────────────────────────────────────
-  const fresh = () => ({ answers: {}, tests: {}, step: 0, persona: "ai", mode: "quick", project: "", tab: "overview",
+  const fresh = () => ({ answers: {}, step: 0, persona: "ai", mode: "quick", project: "", tab: "overview",
     filters: { sev: "", area: "", status: "live", kind: "", lifecycle: "" }, showBlocked: true, graphChain: "", graphDerived: false, showAllPaths: false,
     compareWith: "", compareFile: null, openMs: null, modal: null });
   let S = fresh();
@@ -28,8 +28,7 @@
   } catch (e) { /* storage unavailable */ }
   let migratedFrom = "";
   const restore = (saved) => ({ ...fresh(), persona: saved.persona === "sec" ? "sec" : "ai", mode: saved.mode === "thorough" ? "thorough" : "quick",
-    project: RP.cleanText(saved.project || "", 120).replace(/[\r\n]/g, " "), answers: RP.sanitizeAnswers(R, saved.answers),
-    tests: RP.sanitizeTests(R, saved.tests) });
+    project: RP.cleanText(saved.project || "", 120).replace(/[\r\n]/g, " "), answers: RP.sanitizeAnswers(R, saved.answers), });
   try {
     if (!noStore) {
       let saved = JSON.parse(localStorage.getItem(STORE) || "null");
@@ -43,15 +42,14 @@
   const save = () => {
     try {
       if (noStore) { RP.purgeAssessmentData(localStorage); return; }
-      localStorage.setItem(STORE, JSON.stringify({ answers: S.answers, tests: S.tests, persona: S.persona, mode: S.mode, project: S.project }));
+      localStorage.setItem(STORE, JSON.stringify({ answers: S.answers, persona: S.persona, mode: S.mode, project: S.project }));
       localStorage.setItem(SNAPS, JSON.stringify(snaps));
     } catch (e) { toast("Couldn't save in this browser (storage full or blocked). Download your answers to keep them."); }
   };
   const rid = (prefix) => prefix + "-" + Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => (b % 36).toString(36)).join("");
   const sanitize = (a) => RP.sanitizeAnswers(R, a);
   const loadPayload = (data) => {
-    S = { ...fresh(), persona: S.persona, mode: S.mode, answers: sanitize(data && data.answers), project: RP.cleanText((data && data.project) || "", 120).replace(/[\r\n]/g, " "),
-      tests: RP.sanitizeTests(R, data && data.tests) };
+    S = { ...fresh(), persona: S.persona, mode: S.mode, answers: sanitize(data && data.answers), project: RP.cleanText((data && data.project) || "", 120).replace(/[\r\n]/g, " "), };
   };
 
   // Shared links: #a= (plain, readable by anyone with the link) or #e= (passphrase-encrypted).
@@ -80,7 +78,9 @@
   const sev = (s, label) => `<span class="sev ${E(s)}">${E(label || (s === "None" ? "None confirmed" : s))}</span>`;
   const fwTags = (maps) => Object.entries(maps || {}).map(([fw, ids]) => ids.map((id) =>
     `<span class="tag" title="${E((R.frameworks[fw].items || {})[id] || "")}"><b>${E(FW_SHORT[fw])}</b> ${E(id)} · ${E((R.frameworks[fw].items || {})[id] || "")}</span>`).join("")).join("");
-  const ctlChip = (c) => c ? `<span class="cs ${E(c.status)}">${E(c.status === "in_place" ? "Blocked by" : STATUS_TXT[c.status])}: ${E(c.fix)}${c.answer && c.status !== "in_place" ? ` <i>(you answered: ${E(c.answer)})</i>` : ""}</span>` : "";
+  const SG_ICON = { missing: "✕", partial: "◐", unknown: "?", in_place: "✓" };
+  const SG_WHY = { missing: "This step works because the safeguard is missing", partial: "The safeguard only partly stops this step", unknown: "Not confirmed yet: answer the question to settle it", in_place: "Your safeguard stops this step" };
+  const ctlChip = (c) => c ? `<div class="sg ${E(c.status)}" title="${E(SG_WHY[c.status])}"><span class="sg-i">${SG_ICON[c.status]}</span><div><div class="sg-k">${E(STATUS_TXT[c.status])}${c.answer ? ` <span class="sg-a">· you answered “${E(c.answer)}”</span>` : c.status === "unknown" ? ` <span class="sg-a">· not answered</span>` : ""}</div><div class="sg-v">${E(c.fix)}</div></div></div>` : "";
   const findTitle = (id) => { const f = res.findings.find((x) => x.id === id); return f ? f.title : id; };
 
   // ── Sidebar ──────────────────────────────────────────────────────────────
@@ -213,32 +213,48 @@
   }
   const statusBadge = (f) => f.status === "mitigated" ? sev("ok", "Mitigated")
     : f.status === "unverified" ? `${sev(f.severity)}<span class="pill unv" title="A control is unknown; confirm it to settle this risk">Unverified</span>` : sev(f.severity);
+  const FW_NAMES = { owasp_llm: "OWASP LLM Top 10", owasp_ml: "OWASP ML Top 10", owasp_asi: "OWASP Agentic Top 10", owasp_mcp: "OWASP MCP Top 10", atlas: "MITRE ATLAS", nist_ai_rmf: "NIST AI RMF", nist_genai: "NIST AI 600-1" };
   function findingCard(f, open) {
     const conf = `<span class="pill" title="How much of this rating rests on answered questions">${E(f.confidence)} confidence</span>`;
     const head = `<summary>${statusBadge(f)}<span class="ft">${E(f.title)}</span>
-      <span class="meta"><span class="pill">${E(AREA[f.area])}</span>${S.persona === "sec" ? `<span class="pill">${E(LABEL(f.lifecycle))}</span><span class="pill">${E(f.goalLabel)}</span>` : ""}${conf}</span></summary>`;
-    const path = `<h5>Attack path</h5><ol class="path">${f.path.map((p) => `<li>${E(p.step)}${p.control ? `<br>${ctlChip(p.control)}` : ""}</li>`).join("")}</ol>`;
-    const conseq = `<h5>What the attacker gets</h5><div class="consequence">${E(f.consequence)}</div>`;
-    const fix = `<h5>${S.persona === "ai" ? "How to fix" : "Mitigation"}</h5><p>${E(f.fix)}</p><div class="qw"><b>Quick win:</b> ${E(f.quickWin)}</div>`;
-    const unv = f.status === "unverified" ? `<div style="margin-top:12px">${settlePanel(f.unknown.map((c) => c.q), "Confirm to settle this risk", "Your answer decides whether this risk is confirmed or covered.")}</div>` : "";
-    const ev = f.status !== "mitigated" && f.evidence.length ? `<h5>Evidence to request</h5><ul class="evl">${f.controls.filter((c) => c.status !== "in_place" && c.evidence).map((c) => `<li>${E(c.evidence)} <span class="sub">(${E(c.controlType)})</span></li>`).join("")}</ul>` : "";
-    const envEv = S.persona === "sec" && res.evidence.length ? `<details style="margin-top:8px"><summary class="toggle">Where to collect evidence in your platform</summary><ul>${res.evidence.map((e) => `<li>${E(e)}</li>`).join("")}</ul></details>` : "";
-    const test = S.persona === "sec"
-      ? `<h5>How to test</h5>${testPlan(f.test)}${ev}${envEv}`
-      : `<details style="margin-top:12px"><summary class="toggle">How a pen tester will check this</summary>${testPlan(f.test)}</details>`;
-    const related = f.related.length ? `<h5>Related risks</h5><div class="sub" style="margin:0">${f.related.slice(0, 6).map((x) => E(findTitle(x))).join(" · ")}</div>` : "";
-    const left = S.persona === "sec"
-      ? `${unv}<p style="margin-top:14px">${E(f.story)}</p>${path}${test}${conseq}${fix}${related}`
-      : `${unv}<p style="margin-top:14px">${E(f.story)}</p>${conseq}${fix}${path}${test}${related}`;
+      <span class="meta"><span class="pill">${E(AREA[f.area])}</span>${S.persona === "sec" ? `<span class="pill">${E(f.goalLabel)}</span>` : ""}${conf}</span></summary>`;
+    const tabs = [["overview", "Overview"], ["path", "Attack path"], ["fix", "How to fix"], ["test", "How to test"], ["fw", "Frameworks"]];
+    const cur = (S.ftab || {})[f.id] || "overview";
     const cia = f.cia.map((c) => ({ C: "Confidentiality", I: "Integrity", A: "Availability" }[c])).join(", ");
-    const right = `<div class="scorebox"><div class="sub" style="margin:0">Residual risk</div><div class="big">${f.score}<span class="sub" style="font-size:.85rem"> / 25</span></div>
-      <div>Likelihood <b>${f.likelihood}</b> · Impact <b>${f.impact}</b></div>
-      <div class="sub" style="margin:4px 0 0">Before controls: <b>${f.inherent.score}</b> (${E(f.inherent.severity)})</div>
-      <div style="margin-top:6px">${E(cia)}</div><div class="sub" style="margin:4px 0 0">Attacker goal: ${E(f.goalLabel)}</div>
-      ${S.persona === "sec" ? `<div class="sub" style="margin:4px 0 0">${E(LABEL(f.component))} · via ${E(LABEL(f.vector).toLowerCase())}</div>` : ""}
-      <details><summary>Why this rating</summary><ul>${f.reasons.map((r) => `<li>${E(r)}</li>`).join("")}</ul></details></div>
-      <div style="margin-top:12px">${fwTags(f.maps)}</div>`;
-    return `<details class="finding ${f.status}" data-id="${E(f.id)}" ${open || S.openFinding === f.id ? "open" : ""}>${head}<div class="fbody"><div>${left}</div><div>${right}</div></div></details>`;
+    const kv = (k, v, s) => `<div class="kv"><div class="k">${E(k)}</div><div class="v">${v}</div>${s ? `<div class="s">${E(s)}</div>` : ""}</div>`;
+    const facts = `<div class="kv-grid">
+      ${kv("Residual risk", `${f.score}<small>/25</small>`, `Likelihood ${f.likelihood} × impact ${f.impact}`)}
+      ${kv("Before your safeguards", `${f.inherent.score}<small>/25</small>`, f.inherent.severity)}
+      ${kv("Attacker goal", E(f.goalLabel), cia)}
+      ${kv("Where", E(LABEL(f.component)), `${LABEL(f.lifecycle)} · via ${LABEL(f.vector).toLowerCase()}`)}</div>`;
+    const sgs = f.controls.length ? `<div class="sg-list">${f.controls.map(ctlChip).join("")}</div>` : `<div class="sub">No safeguard question covers this; it follows from your design answers.</div>`;
+    let body = "";
+    if (cur === "overview") body = `
+      ${f.status === "unverified" ? settlePanel(f.unknown.map((c) => c.q), "Confirm to settle this risk", "Your answer decides whether this risk is confirmed or covered by your safeguards.") : ""}
+      <div class="fsec"><h5>What can happen</h5><p>${E(f.story)}</p></div>
+      <div class="fsec"><h5>What the attacker gets</h5><div class="consequence">${E(f.consequence)}</div></div>
+      ${facts}
+      <div class="fsec"><h5>Your safeguards for this risk</h5>${sgs}</div>
+      ${f.related.length ? `<div class="fsec"><h5>Related risks</h5><div class="rel">${f.related.slice(0, 6).map((x) => `<button class="fw-link" data-act="open-finding" data-id="${E(x)}">${E(findTitle(x))}</button>`).join("")}</div></div>` : ""}
+      <details class="fsec"><summary class="toggle">Why this rating</summary><ul class="why-list">${f.reasons.map((r) => `<li>${E(r)}</li>`).join("")}</ul></details>`;
+    else if (cur === "path") body = `<div class="sub" style="margin:0 0 10px">How an attacker gets from the first step to the outcome. Under each step: the safeguard that would stop it, and its status from your answers.</div>
+      <ol class="path2">${f.path.map((p, i) => `<li><span class="pn">${i + 1}</span><div><div class="pstep">${E(p.step)}</div>${p.control ? ctlChip(p.control) : ""}</div></li>`).join("")}
+      <li class="pend"><span class="pn">⚑</span><div><div class="pstep">Outcome</div><div class="sub" style="margin:2px 0 0">${E(f.consequence)}</div></div></li></ol>`;
+    else if (cur === "fix") body = `
+      <div class="fsec"><h5>Quick win</h5><div class="qw">${E(f.quickWin)}</div></div>
+      <div class="fsec"><h5>Full fix</h5><p>${E(f.fix)}</p></div>
+      <div class="fsec"><h5>Safeguards to put in place</h5>${f.controls.filter((c) => c.status !== "in_place").length ? `<div class="sg-list">${f.controls.filter((c) => c.status !== "in_place").map(ctlChip).join("")}</div>` : '<div class="sub">All safeguards for this risk are in place.</div>'}</div>`;
+    else if (cur === "test") {
+      const evl = f.controls.filter((c) => c.status !== "in_place" && c.evidence);
+      body = `${testPlan(f.test, "Test plan")}
+        ${evl.length ? `<div class="fsec"><h5>Evidence to ask for</h5><table class="tbl"><thead><tr><th>Safeguard</th><th>Type</th><th>Evidence that proves it works</th></tr></thead><tbody>${evl.map((c) => `<tr><td>${E(c.fix)}</td><td>${E(LABEL(c.controlType))}</td><td>${E(c.evidence)}</td></tr>`).join("")}</tbody></table></div>` : ""}
+        ${res.evidence.length ? `<details class="fsec"><summary class="toggle">Where to collect evidence in your platform</summary><ul>${res.evidence.map((e) => `<li>${E(e)}</li>`).join("")}</ul></details>` : ""}`;
+    } else if (cur === "fw") {
+      const rows = Object.entries(f.maps).flatMap(([fw, ids]) => ids.map((id, i) => `<tr><td>${i ? "" : `<b>${E(FW_NAMES[fw] || fw)}</b>`}</td><td class="mono">${E(id)}</td><td>${E(((R.frameworks[fw] || {}).items || {})[id] || "")}</td></tr>`));
+      body = rows.length ? `<table class="tbl fwt"><thead><tr><th>Framework</th><th>ID</th><th>Item</th></tr></thead><tbody>${rows.join("")}</tbody></table>` : '<div class="sub">No framework mapping.</div>';
+    }
+    const strip = `<div class="ftabs">${tabs.map(([k, l]) => `<button class="ftab ${cur === k ? "on" : ""}" data-act="ftab" data-id="${E(f.id)}" data-k="${k}">${E(l)}</button>`).join("")}</div>`;
+    return `<details class="finding ${f.status}" data-id="${E(f.id)}" ${open || S.openFinding === f.id ? "open" : ""}>${head}<div class="fbody2">${strip}<div class="fpane">${body}</div></div></details>`;
   }
   function chainCard(c) {
     const isBlk = c.status === "blocked";
@@ -246,7 +262,7 @@
       const brk = !isBlk && i === c.breakAt, blk = isBlk && s.blocked;
       const k = `Step ${i + 1}${brk ? " · easiest place to break it" : ""}${blk ? " · already blocked" : ""}${s.unverified ? " · unverified" : ""}`;
       const detail = s.blocked
-        ? `<div>${s.blockedBy.map((b) => `<span class="cs in_place">Blocked by: ${E(b)}</span>`).join(" ")}</div>`
+        ? `<div>${s.blockedBy.map((b) => `<div class="sg in_place"><span class="sg-i">✓</span><div><div class="sg-k">Safeguard in place</div><div class="sg-v">${E(b)}</div></div></div>`).join("")}</div>`
         : `<div>${s.missing.slice(0, 4).map((m) => ctlChip(m)).join(" ")}</div><div class="sub" style="margin:4px 0 0">Findings: ${s.findings.map((x) => E(findTitle(x))).join("; ")}</div>`;
       return `<li class="${brk ? "break" : ""} ${blk ? "blk" : ""}"><div class="k">${E(k)}</div><div class="lbl">${E(s.label)}</div>${detail}</li>`;
     }).join("");
@@ -257,7 +273,6 @@
       <div class="attacker" title="${E(c.attacker.detail)}">Attacker: <b>${E(c.attacker.label)}</b> — ${E(c.attacker.detail)}</div>
       <ol class="walk">${walk}</ol>
       ${S.persona === "sec" || !isBlk ? testPlan(c.test, "End-to-end test") : ""}
-      ${isBlk ? "" : testSel(c.id)}
       <div style="margin-top:10px">${fwTags(c.maps)}</div></div>`;
   }
 
@@ -374,10 +389,6 @@
       <div><label class="label-sm">Type</label><select class="select" data-filter="kind">${opt("", "Threats and gaps", F.kind)}${opt("threat", "Attack threats", F.kind)}${opt("gap", "Governance gaps", F.kind)}</select></div></div>
       <div class="sub">${shown.length} finding${shown.length === 1 ? "" : "s"}</div>${shown.map((f) => findingCard(f)).join("") || '<div class="empty">Nothing matches these filters.</div>'}`;
   }
-  const testSel = (id) => {
-    const t = S.tests[id] || {};
-    return `<div class="testrow"><label class="label-sm">Tested?</label><select class="select sm" data-test="${E(id)}">${RP.TEST_STATUS.map((v) => `<option value="${v}" ${(t.status || "untested") === v ? "selected" : ""}>${E(RP.TEST_STATUS_TXT[v])}</option>`).join("")}</select>${t.date ? `<span class="sub" style="margin:0">recorded ${E(t.date)}</span>` : ""}</div>`;
-  };
   function pathCard(p) {
     const steps = p.nodes.map((id, i) => {
       const f = res.findings.find((x) => x.id === id);
@@ -388,7 +399,7 @@
     }).join("");
     return `<div class="chain ${p.status}"><div class="ch"><div class="ct">${E(findTitle(p.start))} → ${E(findTitle(p.end))}</div><div>${sev(p.priority, p.priority + " priority")}${p.status === "potential" ? `<span class="pill unv">Potential</span>` : ""}<span class="pill">Derived</span></div></div>
       <div class="sub" style="margin:4px 0 0">${p.nodes.length} steps · priority ${p.likelihood} × ${p.impact} = ${p.score} (heuristic)${p.variants ? ` · ${p.variants} other route${p.variants === 1 ? "" : "s"} between the same two points` : ""}</div>
-      <ol class="walk">${steps}</ol>${testSel(p.id)}</div>`;
+      <ol class="walk">${steps}</ol></div>`;
   }
   function chainsTab() {
     const by = (st) => res.chains.filter((c) => c.status === st);
@@ -396,8 +407,7 @@
     const P = res.paths;
     const shownPaths = S.showAllPaths ? P.paths : P.paths.slice(0, 8);
     const ends = Object.entries(P.byEnd).filter(([, ids]) => ids.length > 1).sort((a, b) => b[1].length - a[1].length);
-    const tested = Object.values(S.tests).filter((t) => t.status !== "untested").length;
-    return `<div class="sub">Attack paths built from the findings that apply to you. <b>Chains</b> are curated scenarios; <b>derived paths</b> come from typed relations between your findings. Priority orders work; it is not a probability and is not added to the overall rating. "Confirmed" and "potential" describe your answers; whether a path was actually <b>tested</b> is recorded separately (${tested} recorded).</div>
+    return `<div class="sub">Attack paths built from the findings that apply to you. <b>Chains</b> are curated scenarios; <b>derived paths</b> come from typed relations between your findings. Priority orders work; it is not a probability and is not added to the overall rating. "Confirmed" means every step rests on answers you gave; "potential" means at least one step depends on a safeguard you haven't confirmed.</div>
       <div class="h4">Attack chains</div>
       ${conf.map((c) => chainCard(c) + "").join("") || '<div class="empty">No confirmed attack chains with your current answers.</div>'}
       ${pot.length ? `<div class="h4">Potential chains (${pot.length})</div><div class="sub">Every step applies, but at least one rests on controls you haven't confirmed.</div>${pot.map(chainCard).join("")}` : ""}
@@ -443,7 +453,7 @@
     const tally = order.map((st) => [st, items.filter(([, it]) => it.status === st).length]).filter(([, n]) => n);
     return `<div class="fw-pills">${pills}</div>
       <div class="card fw-head"><div><div class="fw-title">${E(d.label)}</div><div class="sub" style="margin:2px 0 0">${E(d.version)}${d.status ? " · " + E(d.status) : ""}${d.mappedOn ? " · mapped " + E(d.mappedOn) : ""}</div></div>
-        <div class="fw-tally">${tally.map(([st, n]) => `<span class="ft ${st}"><b>${n}</b> ${E(COV_TXT[st].replace("Triggered — ", "").replace(" for this system", "").replace(" by these rules yet", ""))}</span>`).join("")}</div></div>
+        <div class="fw-tally">${tally.map(([st, n]) => `<span class="fwt-chip ${st}"><b>${n}</b> ${E(COV_TXT[st].replace("Triggered — ", "").replace(" for this system", "").replace(" by these rules yet", ""))}</span>`).join("")}</div></div>
       ${groups.map(([st, xs]) => {
         const collapsed = st === "not_applicable" || st === "not_mapped";
         const inner = `<div class="fw-grid">${xs.map(([id, it]) => tile(id, it)).join("")}</div>`;
@@ -639,7 +649,7 @@
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1500);
   }
-  const meta = (mode) => ({ project: S.project, tests: S.tests, persona: S.persona, rulesVersion: RULES_VERSION, mode });
+  const meta = (mode) => ({ project: S.project, persona: S.persona, rulesVersion: RULES_VERSION, mode });
   const toMarkdown = (mode) => RP.toMarkdown(R, res, meta(mode));
   const toCSV = () => RP.toCSV(R, res, meta());
   function printView(mode) {
@@ -710,11 +720,7 @@
     }
     else if (el.matches('select[data-graph="chain"]')) { S.graphChain = el.value; render(); }
     else if (el.matches('input[data-act="toggle-derived"]')) { S.graphDerived = el.checked; S.graphChain = ""; render(); }
-    else if (el.matches("select[data-test]")) {
-      const id = el.dataset.test;
-      if (el.value === "untested") delete S.tests[id]; else S.tests[id] = { status: el.value, date: new Date().toISOString().slice(0, 10) };
-      S.tests = RP.sanitizeTests(R, S.tests); save(); render();
-    } else if (el.matches('select[data-act="compare-with"]')) { S.compareWith = el.value; S.compareFile = null; render(); }
+    else if (el.matches('select[data-act="compare-with"]')) { S.compareWith = el.value; S.compareFile = null; render(); }
     else if (el.matches('input[data-act="compare-import"]') && el.files[0]) {
       const name = el.files[0].name;
       el.files[0].text().then((txt) => {
@@ -763,9 +769,10 @@
       S = { ...fresh(), persona: S.persona };
       try { for (const k of LEGACY) localStorage.removeItem(k); } catch (e) { /* ignore */ } // cleared answers must not come back via migration
       render();
-    } else if (act === "export-answers") download(slug() + "-answers.json", "application/json", JSON.stringify({ project: S.project, rulesVersion: RULES_VERSION, answers: S.answers, tests: S.tests }, null, 2));
+    } else if (act === "export-answers") download(slug() + "-answers.json", "application/json", JSON.stringify({ project: S.project, rulesVersion: RULES_VERSION, answers: S.answers }, null, 2));
     else if (act === "export-md") download(slug() + ".md", "text/markdown", toMarkdown("technical"));
     else if (act === "export-md-exec") download(slug() + "-executive.md", "text/markdown", toMarkdown("executive"));
+    else if (act === "ftab") { S.ftab = { ...(S.ftab || {}), [el.dataset.id]: el.dataset.k }; S.openFinding = el.dataset.id; render(); }
     else if (act === "fw") { S.fw = el.dataset.k; render(); }
     else if (act === "open-finding") { S.tab = "risks"; S.filters = { ...fresh().filters, status: "all" }; S.openFinding = el.dataset.id; render();
       const d = document.querySelector(`details.finding[data-id="${CSS.escape(el.dataset.id)}"]`); if (d) { d.open = true; d.scrollIntoView({ behavior: "smooth", block: "start" }); } }
