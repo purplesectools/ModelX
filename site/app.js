@@ -16,8 +16,8 @@
   const LABEL = (k) => String(k || "").replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase()).replace(/\b(llm|api|ai|ml|rag|mcp)\b/gi, (w) => w.toUpperCase());
 
   // ── State ────────────────────────────────────────────────────────────────
-  const fresh = () => ({ answers: {}, remediation: {}, evidence: [], tests: {}, step: 0, persona: "ai", mode: "quick", project: "", tab: "overview",
-    filters: { sev: "", area: "", status: "live", kind: "", lifecycle: "", rem: "" }, showBlocked: true, graphChain: "", graphDerived: false, showAllPaths: false,
+  const fresh = () => ({ answers: {}, evidence: [], tests: {}, step: 0, persona: "ai", mode: "quick", project: "", tab: "overview",
+    filters: { sev: "", area: "", status: "live", kind: "", lifecycle: "" }, showBlocked: true, graphChain: "", graphDerived: false, showAllPaths: false,
     compareWith: "", compareFile: null, openMs: null, modal: null });
   let S = fresh();
   let noStore = false;
@@ -28,7 +28,7 @@
   } catch (e) { /* storage unavailable */ }
   let migratedFrom = "";
   const restore = (saved) => ({ ...fresh(), persona: saved.persona === "sec" ? "sec" : "ai", mode: saved.mode === "thorough" ? "thorough" : "quick",
-    project: RP.cleanText(saved.project || "", 120).replace(/[\r\n]/g, " "), answers: RP.sanitizeAnswers(R, saved.answers), remediation: RP.sanitizeRemediation(R, saved.remediation),
+    project: RP.cleanText(saved.project || "", 120).replace(/[\r\n]/g, " "), answers: RP.sanitizeAnswers(R, saved.answers),
     evidence: RP.sanitizeEvidence(R, saved.evidence), tests: RP.sanitizeTests(R, saved.tests) });
   try {
     if (!noStore) {
@@ -43,7 +43,7 @@
   const save = () => {
     try {
       if (noStore) { RP.purgeAssessmentData(localStorage); return; }
-      localStorage.setItem(STORE, JSON.stringify({ answers: S.answers, remediation: S.remediation, evidence: S.evidence, tests: S.tests, persona: S.persona, mode: S.mode, project: S.project }));
+      localStorage.setItem(STORE, JSON.stringify({ answers: S.answers, evidence: S.evidence, tests: S.tests, persona: S.persona, mode: S.mode, project: S.project }));
       localStorage.setItem(SNAPS, JSON.stringify(snaps));
     } catch (e) { toast("Couldn't save in this browser (storage full or blocked). Download your answers to keep them."); }
   };
@@ -51,7 +51,7 @@
   const sanitize = (a) => RP.sanitizeAnswers(R, a);
   const loadPayload = (data) => {
     S = { ...fresh(), persona: S.persona, mode: S.mode, answers: sanitize(data && data.answers), project: RP.cleanText((data && data.project) || "", 120).replace(/[\r\n]/g, " "),
-      remediation: RP.sanitizeRemediation(R, data && data.remediation), evidence: RP.sanitizeEvidence(R, data && data.evidence), tests: RP.sanitizeTests(R, data && data.tests) };
+      evidence: RP.sanitizeEvidence(R, data && data.evidence), tests: RP.sanitizeTests(R, data && data.tests) };
   };
 
   // Shared links: #a= (plain, readable by anyone with the link) or #e= (passphrase-encrypted).
@@ -69,7 +69,7 @@
     res = ATM.evaluate(R, S.answers, { mode: S.mode, persona: S.persona });
     appl = ATM.applicable(R, S.answers);
     asked = new Set(res.asked);
-    steps = R.sections.filter((s) => appl.questions.some((q) => q.section === s.id && asked.has(q.id))).map((s) => s.id);
+    steps = ["setup"].concat(R.sections.filter((s) => appl.questions.some((q) => q.section === s.id && asked.has(q.id))).map((s) => s.id));
     steps.push("report");
     S.step = Math.max(0, Math.min(S.step, steps.length - 1));
   }
@@ -77,7 +77,7 @@
   const progress = (sid) => { const qs = qsFor(sid); return [qs.filter((q) => q.id in res.answers).length, qs.length]; };
 
   // ── Small render helpers ─────────────────────────────────────────────────
-  const sev = (s, label) => `<span class="sev ${E(s)}">${E(label || (s === "None" ? "No open risks" : s))}</span>`;
+  const sev = (s, label) => `<span class="sev ${E(s)}">${E(label || (s === "None" ? "None confirmed" : s))}</span>`;
   const fwTags = (maps) => Object.entries(maps || {}).map(([fw, ids]) => ids.map((id) =>
     `<span class="tag" title="${E((R.frameworks[fw].items || {})[id] || "")}"><b>${E(FW_SHORT[fw])}</b> ${E(id)} · ${E((R.frameworks[fw].items || {})[id] || "")}</span>`).join("")).join("");
   const ctlChip = (c) => c ? `<span class="cs ${E(c.status)}">${E(c.status === "in_place" ? "Blocked by" : STATUS_TXT[c.status])}: ${E(c.fix)}${c.answer && c.status !== "in_place" ? ` <i>(you answered: ${E(c.answer)})</i>` : ""}</span>` : "";
@@ -93,6 +93,7 @@
     const nav = steps.map((sid, i) => {
       const on = i === S.step ? " active" : "";
       if (sid === "report") return `<button class="${on}" data-act="go" data-i="${i}"><span class="dot report"></span>Threat model report</button>`;
+      if (sid === "setup") return `<button class="setup-nav${on}" data-act="go" data-i="${i}"><span class="dot done"></span><span><span class="sn-t">${E(S.project || "Engagement setup")}</span><span class="sn-s">${E(S.persona === "ai" ? "AI engineer" : "Pen tester")} view · ${S.mode === "quick" ? "Quick" : "Thorough"}</span></span></button>`;
       const [d, t] = progress(sid);
       return `<button class="${on}" data-act="go" data-i="${i}"><span class="dot ${d === t ? "done" : ""}"></span>${E(T(R.sectionById[sid].title))}<span class="count">${d}/${t}</span></button>`;
     }).join("");
@@ -100,63 +101,71 @@
     return `
       <div class="brand"><div class="logo" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M12 2l8 3v6c0 5-3.4 9.3-8 11-4.6-1.7-8-6-8-11V5l8-3z" fill="#fff"/><path d="M8.5 12l2.4 2.4 4.6-4.8" stroke="#4f46e5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
         <div><div class="name">ModelX</div><div class="sub">Threat modelling for AI &amp; ML systems</div></div></div>
-      <div class="summary"><div class="row"><span>Live risk${ctxDone ? "" : " · preliminary"}</span>${sev(res.overall)}</div>
-        <div class="grid">${cells}</div>
-        <div class="meta">${unv ? `+ ${unv} unverified · ` : ""}${active} confirmed${potential ? ` + ${potential} potential` : ""} chain${active + potential === 1 ? "" : "s"}</div>
-        <div class="meta">${res.completeness.percent}% complete · ${asked.size} questions apply</div></div>
+      <div class="summary"><div class="row"><span>Confirmed risk${ctxDone ? "" : " · preliminary"}</span>${(S.answers.caps || []).length ? sev(res.overall) : `<span class="sev Low">Not started</span>`}</div>
+        ${(S.answers.caps || []).length && res.potentialOverall !== res.overall ? `<div class="meta" style="margin-top:4px">Up to <b>${E(res.potentialOverall)}</b> if unanswered controls turn out to be missing</div>` : ""}
+        ${(S.answers.caps || []).length ? `<div class="grid">${cells}</div>` : `<div class="meta">Pick what you're building to start.</div>`}
+        ${(S.answers.caps || []).length ? `<div class="meta">${unv ? `+ ${unv} unverified · ` : ""}${active} confirmed${potential ? ` + ${potential} potential` : ""} chain${active + potential === 1 ? "" : "s"}</div>
+        <div class="meta">${res.completeness.percent}% complete · ${asked.size} questions apply</div>` : ""}</div>
       <div class="side-h">Assessment</div><nav class="nav" aria-label="Steps">${nav}</nav>
       <div class="side-h">Project</div>
       <div class="side-actions">
-        <select class="select" id="exPick" aria-label="Example project"><option value="">Start from an example…</option>${exOpts}</select>
-        <button class="btn sm" data-act="load-example">Load example</button>
-        <button class="btn sm" data-act="export-answers">Download answers</button>
-        <label class="btn sm">Resume from file<input type="file" accept="application/json" class="visually-hidden" data-act="import"></label>
-        <button class="btn sm" data-act="share">Create share link…</button>
-        <label class="side-check"><input type="checkbox" data-act="nostore" ${noStore ? "checked" : ""}> Don't keep answers on this device</label>
-        <button class="btn sm ${S.confirmNew ? "primary" : "ghost"}" data-act="new">${S.confirmNew ? "Click again to clear your answers" : "Start a new assessment"}</button>
+        <select class="select" id="exPick" data-act="example-pick" aria-label="Try an example project"><option value="">Try an example project…</option>${exOpts}</select>
+        <button class="btn sm" data-act="project-menu">Save, open or share…</button>
+        <button class="btn sm ghost" data-act="new">${S.confirmNew ? "Click again to clear all answers" : "Start over"}</button>
       </div>
-      <div class="side-note">Runs entirely in your browser. Nothing is sent to any server. ${noStore ? "Answers are not saved: closing the tab discards them unless you download them." : "Answers are saved only in this browser."}</div>`;
-  }
-
-  // ── Top bar ──────────────────────────────────────────────────────────────
-  function topbar() {
-    const seg = (act, cur, opts) => `<div class="seg" role="group">${opts.map(([v, l]) => `<button class="${cur === v ? "on" : ""}" data-act="${act}" data-v="${v}" aria-pressed="${cur === v}">${E(l)}</button>`).join("")}</div>`;
-    return `<div class="topbar">
-      <div><label class="label-sm" for="projName">Assessment name</label><input class="input" id="projName" placeholder="e.g. Customer support assistant v2" value="${E(S.project)}" maxlength="120"></div>
-      <div><span class="label-sm">Written for</span>${seg("persona", S.persona, [["ai", PERSONA.ai], ["sec", PERSONA.sec]])}
-        <div class="hint">${S.persona === "ai" ? "Plain language, what to change, quick wins." : "Attack paths, test plans, tools, evidence and framework IDs first."}</div></div>
-      <div><span class="label-sm">Assessment depth</span>${seg("mode", S.mode, [["quick", "Quick"], ["thorough", "Thorough"]])}
-        <div class="hint">${S.mode === "quick" ? "Core questions only (~5–10 min). Unasked controls are reported as unverified, not missing." : "Every question that applies to your project."}</div></div>
-    </div>`;
+      <div class="side-note">Runs only in your browser; nothing is sent anywhere. ${noStore ? "Answers are <b>not kept</b> after you close the tab." : "Answers are kept in this browser."} <button class="btn xs ghost" data-act="project-menu">Change</button></div>`;
   }
 
   // ── Question pages ───────────────────────────────────────────────────────
-  function field(q) {
+  const TONE = { yes: "good", partial: "mid", no: "bad", na: "neutral" };
+  function field(q, n) {
     const help = T(q.help);
-    const deep = q.tier === "deep" ? `<span class="tag-deep">Thorough</span>` : "";
-    const head = `<div class="q" id="lbl-${E(q.id)}">${E(T(q.ask))}${deep}</div>${help ? `<div class="help">${E(help)}</div>` : ""}${whyAsk(q)}`;
     const cur = S.answers[q.id];
+    const answered = q.type === "multi" ? Array.isArray(cur) && cur.length > 0 : cur !== undefined && cur !== "";
+    const deep = q.tier === "deep" ? `<span class="tag-deep">Thorough</span>` : "";
+    const head = `<div class="qhead"><span class="qnum ${answered ? "done" : ""}" aria-hidden="true">${answered ? "✓" : n}</span>
+      <div class="qtext"><div class="q" id="lbl-${E(q.id)}">${E(T(q.ask))}${deep}</div>${help ? `<div class="help">${E(help)}</div>` : ""}</div>${whyAsk(q)}</div>`;
+    let ctl;
     if (q.type === "multi") {
       const sel = Array.isArray(cur) ? cur : [];
-      const chips = sel.map((v) => { const o = q.options.find((x) => x.value === v); return o ? `<span class="chip">${E(T(o.label))}<span class="x" data-act="ms-remove" data-q="${E(q.id)}" data-v="${E(v)}" aria-label="Remove">×</span></span>` : ""; }).join("");
-      const open = S.openMs === q.id;
-      const panel = open ? `<div class="ms-panel" role="listbox" aria-multiselectable="true">${q.options.map((o) => `<label class="ms-opt"><input type="checkbox" data-act="ms-opt" data-q="${E(q.id)}" data-v="${E(o.value)}" ${sel.includes(o.value) ? "checked" : ""}>${E(T(o.label))}</label>`).join("")}</div>` : "";
-      return `<div class="field full">${head}<div class="ctl ms"><button type="button" class="ms-btn" data-act="ms-toggle" data-q="${E(q.id)}" aria-haspopup="listbox" aria-expanded="${open}" aria-labelledby="lbl-${E(q.id)}">${chips || `<span class="ph">Select all that apply</span>`}</button>${panel}</div></div>`;
+      if (q.options.length <= 12) {
+        ctl = `<div class="choices" role="group" aria-labelledby="lbl-${E(q.id)}">${q.options.map((o) => {
+          const on = sel.includes(o.value);
+          return `<button type="button" class="choice multi ${on ? "on" : ""}" aria-pressed="${on}" data-act="chip" data-q="${E(q.id)}" data-v="${E(o.value)}"><span class="box">${on ? "✓" : ""}</span>${E(T(o.label))}</button>`;
+        }).join("")}</div><div class="qhint">Select all that apply</div>`;
+      } else {
+        const chips = sel.map((v) => { const o = q.options.find((x) => x.value === v); return o ? `<span class="chip">${E(T(o.label))}<span class="x" data-act="ms-remove" data-q="${E(q.id)}" data-v="${E(v)}" aria-label="Remove">×</span></span>` : ""; }).join("");
+        const open = S.openMs === q.id;
+        const panel = open ? `<div class="ms-panel" role="listbox" aria-multiselectable="true">${q.options.map((o) => `<label class="ms-opt"><input type="checkbox" data-act="ms-opt" data-q="${E(q.id)}" data-v="${E(o.value)}" ${sel.includes(o.value) ? "checked" : ""}>${E(T(o.label))}</label>`).join("")}</div>` : "";
+        ctl = `<div class="ctl ms"><button type="button" class="ms-btn" data-act="ms-toggle" data-q="${E(q.id)}" aria-haspopup="listbox" aria-expanded="${open}" aria-labelledby="lbl-${E(q.id)}">${chips || `<span class="ph">Select all that apply</span>`}</button>${panel}</div>`;
+      }
+    } else if (q.options.length <= 7) {
+      ctl = `<div class="choices" role="radiogroup" aria-labelledby="lbl-${E(q.id)}">${q.options.map((o) => {
+        const on = cur === o.value;
+        const tone = q.type === "control" ? (o.value === "unsure" ? "unsure" : TONE[o.score] || "") : "";
+        return `<button type="button" role="radio" aria-checked="${on}" class="choice ${tone} ${on ? "on" : ""}" data-act="pick" data-q="${E(q.id)}" data-v="${E(o.value)}">${E(T(o.label))}</button>`;
+      }).join("")}</div>`;
+    } else {
+      const opts = q.options.map((o) => `<option value="${E(o.value)}" ${cur === o.value ? "selected" : ""}>${E(T(o.label))}</option>`).join("");
+      ctl = `<div class="ctl"><select class="select ${cur ? "" : "is-empty"}" data-q="${E(q.id)}" aria-labelledby="lbl-${E(q.id)}"><option value="">Choose one…</option>${opts}</select></div>`;
     }
-    const opts = q.options.map((o) => `<option value="${E(o.value)}" ${cur === o.value ? "selected" : ""}>${E(T(o.label))}</option>`).join("");
-    return `<div class="field">${head}<div class="ctl"><select class="select ${cur ? "" : "is-empty"}" data-q="${E(q.id)}" aria-labelledby="lbl-${E(q.id)}"><option value="">Select an answer</option>${opts}</select></div></div>`;
+    return `<div class="qrow ${answered ? "answered" : ""}">${head}<div class="qanswer">${ctl}</div></div>`;
   }
   function whyAsk(q) {
     const u = USE[q.id]; if (!u) return "";
     const name = (id) => { const t = R.tById[id]; return t ? T(t.title) : id; };
-    const parts = [];
-    if (u.control.length) parts.push(`Lowers the risk of: ${u.control.slice(0, 4).map(name).join("; ")}${u.control.length > 4 ? ` and ${u.control.length - 4} more` : ""}.`);
-    if (u.trigger.length) parts.push(`Decides whether ${u.trigger.length} risk${u.trigger.length === 1 ? "" : "s"} apply (e.g. ${u.trigger.slice(0, 2).map(name).join("; ")}).`);
-    if (u.adjust.length) parts.push(`Adjusts the rating of ${u.adjust.length} risk${u.adjust.length === 1 ? "" : "s"}.`);
-    if (u.scoring) parts.push("Feeds the likelihood or impact of every relevant risk.");
-    if (u.compliance.length) parts.push("Determines which regulations or standards apply.");
-    const ev = q.type === "control" && q.evidence && S.persona === "sec" ? `<div><b>Evidence:</b> ${E(q.evidence)}${q.control_type ? ` · ${E(q.control_type)} control` : ""}</div>` : "";
-    return parts.length || ev ? `<details class="why"><summary>Why we ask</summary><div>${E(parts.join(" "))}</div>${ev}</details>` : "";
+    const risks = [...new Set([...u.control, ...u.trigger, ...u.adjust])];
+    const facts = [];
+    if (u.control.length) facts.push(`Can lower ${u.control.length} risk${u.control.length === 1 ? "" : "s"}`);
+    if (u.trigger.length) facts.push(`Decides if ${u.trigger.length} risk${u.trigger.length === 1 ? "" : "s"} apply`);
+    if (u.adjust.length) facts.push(`Adjusts ${u.adjust.length} rating${u.adjust.length === 1 ? "" : "s"}`);
+    if (u.scoring) facts.push("Sets likelihood or impact");
+    if (u.compliance.length) facts.push("Sets which regulations apply");
+    if (!facts.length) return "";
+    const ev = q.type === "control" && q.evidence && S.persona === "sec" ? `<div class="why-ev"><span>Evidence${q.control_type ? ` · ${E(q.control_type)}` : ""}</span>${E(q.evidence)}</div>` : "";
+    return `<details class="why"><summary title="Why we ask this" aria-label="Why we ask this">?</summary><div class="why-pop">
+      <div class="why-t">Why we ask</div><div class="why-facts">${facts.map((f) => `<span>${E(f)}</span>`).join("")}</div>
+      ${risks.length ? `<div class="why-risks">${risks.slice(0, 5).map((id) => `<div>• ${E(name(id))}</div>`).join("")}${risks.length > 5 ? `<div class="sub" style="margin:2px 0 0">and ${risks.length - 5} more</div>` : ""}</div>` : ""}${ev}</div></details>`;
   }
   function capCards(q) {
     const sel = new Set(S.answers.caps || []);
@@ -164,16 +173,34 @@
       <label class="capcard ${sel.has(o.value) ? "on" : ""}"><input type="checkbox" data-q="caps" data-v="${E(o.value)}" ${sel.has(o.value) ? "checked" : ""}>
         <div><div class="ct">${E(o.short || T(o.label))}</div><div class="cd">${E(o.desc || T(o.label))}</div></div></label>`).join("")}</div></div>`;
   }
+  function setupPage() {
+    const card = (act, cur, v, title, desc, icon) => `<button type="button" class="opt-card ${cur === v ? "on" : ""}" data-act="${act}" data-v="${v}" aria-pressed="${cur === v}">
+      <span class="oc-i" aria-hidden="true">${icon}</span><span><span class="oc-t">${E(title)}</span><span class="oc-d">${E(desc)}</span></span><span class="oc-r" aria-hidden="true"></span></button>`;
+    const started = (S.answers.caps || []).length > 0;
+    return `<div class="setup">
+      <div class="eyebrow">New threat model</div><h1 class="title">Set up the engagement</h1>
+      <p class="intro">Three quick choices. You can change them later from the sidebar.</p>
+      <div class="card setup-card">
+        <div class="setup-sec"><div class="setup-l"><span class="qnum">1</span><div><div class="q">Name this assessment</div><div class="help">Shown on the report and exports. Optional.</div></div></div>
+          <input class="input big" id="projName" placeholder="e.g. Customer support assistant v2" value="${E(S.project)}" maxlength="120"></div>
+        <div class="setup-sec"><div class="setup-l"><span class="qnum">2</span><div><div class="q">Who is the report for?</div><div class="help">Changes the wording and what comes first. The findings are the same.</div></div></div>
+          <div class="opt-grid">${card("persona", S.persona, "ai", "AI / ML engineer", "Plain language: what could go wrong, what to change, quick wins.", "⚙")}${card("persona", S.persona, "sec", "Pen tester / security engineer", "Attack paths, test plans, tools, evidence and framework IDs first.", "⛨")}</div></div>
+        <div class="setup-sec"><div class="setup-l"><span class="qnum">3</span><div><div class="q">How deep?</div><div class="help">Unasked controls are reported as unverified, never as missing.</div></div></div>
+          <div class="opt-grid">${card("mode", S.mode, "quick", "Quick · about 5–10 minutes", "Core questions only. Good for a first pass or early design.", "⚡")}${card("mode", S.mode, "thorough", "Thorough · about 20–30 minutes", "Every question that applies. Best before launch or a pen test.", "◎")}</div></div>
+      </div>
+      <div class="pager"><span></span><span></span><button class="btn primary lg" data-act="go" data-i="1">${started ? "Continue threat model →" : "Start threat model →"}</button></div></div>`;
+  }
   function questionPage(sid, idx) {
     const sec = R.sectionById[sid];
     const qs = qsFor(sid);
     const [d, t] = progress(sid);
-    const banner = idx === 0 ? `<div class="banner"><b>${asked.size}</b>&nbsp;of ${R.questions.length} questions apply to this project so far. Questions that don't fit what you pick are left out automatically.</div>` : "";
-    const body = qs.map((q) => q.id === "caps" ? capCards(q) : field(q)).join("");
+    const banner = sid === "build" ? `<div class="banner"><b>${asked.size}</b>&nbsp;of ${R.questions.length} questions apply to this project so far. Questions that don't fit what you pick are left out automatically.</div>` : "";
+    let n = 0;
+    const body = qs.map((q) => q.id === "caps" ? capCards(q) : field(q, ++n)).join("");
     const last = steps[idx + 1] === "report";
-    return `<div class="eyebrow">Step ${idx + 1} of ${steps.length - 1}</div><h1 class="title">${E(T(sec.title))}</h1><p class="intro">${E(T(sec.intro))}</p>${banner}
-      <div class="card"><div class="fields">${body}</div></div>
-      <div class="pager"><button class="btn" data-act="go" data-i="${idx - 1}" ${idx === 0 ? "disabled" : ""}>← Back</button>
+    return `<div class="eyebrow">Step ${idx} of ${steps.length - 2}</div><h1 class="title">${E(T(sec.title))}</h1><p class="intro">${E(T(sec.intro))}</p>${banner}
+      <div class="card qcard"><div class="qlist">${body}</div></div>
+      <div class="pager"><button class="btn" data-act="go" data-i="${idx - 1}">← Back</button>
         <span class="mid">${d} of ${t} answered on this page</span>
         <button class="btn primary" data-act="go" data-i="${idx + 1}">${last ? "View threat model →" : "Continue →"}</button></div>`;
   }
@@ -186,24 +213,6 @@
   }
   const statusBadge = (f) => f.status === "mitigated" ? sev("ok", "Mitigated")
     : f.status === "unverified" ? `${sev(f.severity)}<span class="pill unv" title="A control is unknown; confirm it to settle this risk">Unverified</span>` : sev(f.severity);
-  function remediationForm(f) {
-    const r = S.remediation[f.id] || {};
-    const o = (v, l, cur) => `<option value="${E(v)}" ${cur === v ? "selected" : ""}>${E(l)}</option>`;
-    return `<details class="rem" ${Object.keys(r).length ? "open" : ""}><summary>Remediation tracking${r.status ? ` · ${E(RP.REM_STATUS_TXT[r.status])}` : ""}</summary>
-      <div class="remgrid">
-        <div><label class="label-sm">Owner</label><input class="input" data-rem="owner" data-id="${E(f.id)}" maxlength="80" value="${E(r.owner || "")}" placeholder="Team or person"></div>
-        <div><label class="label-sm">Priority</label><select class="select" data-rem="priority" data-id="${E(f.id)}">${o("", "—", r.priority || "")}${RP.REM_PRIORITY.map((p) => o(p, p, r.priority)).join("")}</select></div>
-        <div><label class="label-sm">Target date</label><input class="input" type="date" data-rem="target" data-id="${E(f.id)}" value="${E(r.target || "")}"></div>
-        <div><label class="label-sm">Status</label><select class="select" data-rem="status" data-id="${E(f.id)}">${o("", "—", r.status || "")}${RP.REM_STATUS.map((p) => o(p, RP.REM_STATUS_TXT[p], r.status)).join("")}</select></div>
-        <div class="full"><label class="label-sm">Remediation plan</label><textarea class="input" rows="2" data-rem="description" data-id="${E(f.id)}" maxlength="1000">${E(r.description || "")}</textarea></div>
-        <div class="full"><label class="label-sm">Compensating controls</label><input class="input" data-rem="compensating" data-id="${E(f.id)}" maxlength="500" value="${E(r.compensating || "")}"></div>
-        ${r.status === "risk_accepted" ? `<div><label class="label-sm">Risk accepted by</label><input class="input" data-rem="accepted_by" data-id="${E(f.id)}" maxlength="80" value="${E(r.accepted_by || "")}"></div>
-        <div><label class="label-sm">Acceptance expires</label><input class="input" type="date" data-rem="accepted_until" data-id="${E(f.id)}" value="${E(r.accepted_until || "")}"></div>
-        <div class="half"><label class="label-sm">Approval notes</label><input class="input" data-rem="approval_notes" data-id="${E(f.id)}" maxlength="1000" value="${E(r.approval_notes || "")}"></div>` : ""}
-        ${r.status === "fixed" ? `<div class="full"><label class="label-sm">Closure evidence</label><input class="input" data-rem="closure_evidence" data-id="${E(f.id)}" maxlength="500" value="${E(r.closure_evidence || "")}" placeholder="Ticket, PR, test result…"></div>` : ""}
-        <div class="full"><label class="label-sm">Notes</label><textarea class="input" rows="2" data-rem="notes" data-id="${E(f.id)}" maxlength="1000">${E(r.notes || "")}</textarea></div>
-      </div><div class="sub" style="margin:4px 0 0">Saved with your answers and included in every export. Marking a finding fixed does not change its rating: update the control answer once the fix is in place.</div></details>`;
-  }
   function findingCard(f, open) {
     const conf = `<span class="pill" title="How much of this rating rests on answered questions">${E(f.confidence)} confidence</span>`;
     const head = `<summary>${statusBadge(f)}<span class="ft">${E(f.title)}</span>
@@ -213,14 +222,14 @@
     const fix = `<h5>${S.persona === "ai" ? "How to fix" : "Mitigation"}</h5><p>${E(f.fix)}</p><div class="qw"><b>Quick win:</b> ${E(f.quickWin)}</div>`;
     const unv = f.status === "unverified" ? `<div class="banner warn" style="margin:12px 0 0">Unverified: this depends on control${f.unknown.length === 1 ? "" : "s"} you haven't confirmed — ${f.unknown.map((c) => E(c.fix)).join("; ")}. Confirm ${f.unknown.length === 1 ? "it" : "them"} to settle the rating.</div>` : "";
     const ev = f.status !== "mitigated" && f.evidence.length ? `<h5>Evidence to request</h5><ul class="evl">${f.controls.filter((c) => c.status !== "in_place" && c.evidence).map((c) => `<li>${E(c.evidence)} <span class="sub">(${E(c.controlType)})</span></li>`).join("")}</ul>` : "";
-    const envEv = S.persona === "sec" && res.evidence.length ? `<details style="margin-top:8px"><summary class="sub" style="cursor:pointer">Where to collect evidence in your platform</summary><ul>${res.evidence.map((e) => `<li>${E(e)}</li>`).join("")}</ul></details>` : "";
+    const envEv = S.persona === "sec" && res.evidence.length ? `<details style="margin-top:8px"><summary class="toggle">Where to collect evidence in your platform</summary><ul>${res.evidence.map((e) => `<li>${E(e)}</li>`).join("")}</ul></details>` : "";
     const test = S.persona === "sec"
       ? `<h5>How to test</h5>${testPlan(f.test)}${ev}${envEv}`
-      : `<details style="margin-top:12px"><summary class="sub" style="cursor:pointer">How a pen tester will check this</summary>${testPlan(f.test)}</details>`;
+      : `<details style="margin-top:12px"><summary class="toggle">How a pen tester will check this</summary>${testPlan(f.test)}</details>`;
     const related = f.related.length ? `<h5>Related risks</h5><div class="sub" style="margin:0">${f.related.slice(0, 6).map((x) => E(findTitle(x))).join(" · ")}</div>` : "";
     const left = S.persona === "sec"
-      ? `${unv}<p style="margin-top:14px">${E(f.story)}</p>${path}${test}${conseq}${fix}${related}${remediationForm(f)}`
-      : `${unv}<p style="margin-top:14px">${E(f.story)}</p>${conseq}${fix}${path}${test}${related}${remediationForm(f)}`;
+      ? `${unv}<p style="margin-top:14px">${E(f.story)}</p>${path}${test}${conseq}${fix}${related}`
+      : `${unv}<p style="margin-top:14px">${E(f.story)}</p>${conseq}${fix}${path}${test}${related}`;
     const cia = f.cia.map((c) => ({ C: "Confidentiality", I: "Integrity", A: "Availability" }[c])).join(", ");
     const right = `<div class="scorebox"><div class="sub" style="margin:0">Residual risk</div><div class="big">${f.score}<span class="sub" style="font-size:.85rem"> / 25</span></div>
       <div>Likelihood <b>${f.likelihood}</b> · Impact <b>${f.impact}</b></div>
@@ -331,8 +340,7 @@
     const fixes = res.fixFirst.map((g, i) => `<div class="fix"><div class="num">${i + 1}</div><div><div class="t">${E(g.label)}</div><div class="m">Reduces ${g.findings.length} risk${g.findings.length === 1 ? "" : "s"}${g.chains ? ` · breaks ${g.chains} attack chain${g.chains === 1 ? "" : "s"}` : ""}${g.controlType ? ` · ${E(g.controlType)}` : ""}</div></div></div>`).join("");
     const verify = res.toVerify.slice(0, 6).map((v) => `<div class="fix verify"><div class="num">?</div><div><div class="t">${E(v.label)}</div><div class="m">Settles ${v.findings.length} unverified risk${v.findings.length === 1 ? "" : "s"}${v.notAsked ? " · asked in Thorough mode" : ""}${S.persona === "sec" && v.evidence ? ` · evidence: ${E(v.evidence)}` : ""}</div></div></div>`).join("");
     const evidence = S.persona === "sec" && res.evidence.length ? `<div class="h4">Where to collect evidence</div><ul>${res.evidence.map((e) => `<li>${E(e)}</li>`).join("")}</ul>` : "";
-    const ratingNote = res.potentialOverall !== res.overall ? `<div class="banner warn" style="margin-top:12px">Confirmed rating is <b>${E(res.overall)}</b>; it would be <b>${E(res.potentialOverall)}</b> if the unknown controls turn out to be missing. Before any controls it is ${E(res.inherentOverall)}.</div>` : "";
-    return `<div class="h4" style="margin-top:0">Executive summary</div><div class="execsum">${E(res.summary)}</div>${ratingNote}
+    return `<div class="h4" style="margin-top:0">Executive summary</div><div class="execsum">${E(res.summary)}</div>
       <div class="two" style="margin-top:16px"><div class="card"><div style="font-weight:600;margin-bottom:6px">Confirmed open risks by area</div><div class="bars">${areaBars || '<div class="sub">No confirmed open risks.</div>'}</div>
         <div class="legend">${SEVS.map((s) => `<span><i class="seg-${s}" style="background:${{ Critical: "#d92d20", High: "#ef6820", Medium: "#fdb022", Low: "#98a2b3" }[s]}"></i>${s}</span>`).join("")}</div></div>
         <div class="card"><div style="font-weight:600;margin-bottom:6px">Risk before and after your controls, by lifecycle stage</div>${riskBars(res.breakdown.lifecycle, LABEL)}</div></div>
@@ -348,20 +356,13 @@
     const areas = [...new Set(res.findings.map((f) => f.area))];
     const lcs = [...new Set(res.findings.map((f) => f.lifecycle))];
     const st = (f) => F.status === "all" || (F.status === "live" ? f.status !== "mitigated" : f.status === F.status);
-    const remOk = (f) => {
-      if (!F.rem) return true;
-      const r = RP.remState(S.remediation[f.id]);
-      return { crit_high: ["Critical", "High"].includes(f.severity) && f.status !== "mitigated", unverified: f.status === "unverified", open_rem: f.status !== "mitigated" && r.open,
-        overdue: r.overdue, no_owner: f.status !== "mitigated" && !r.owner, accepted: r.accepted }[F.rem];
-    };
-    const shown = res.findings.filter((f) => (!F.sev || f.severity === F.sev) && (!F.area || f.area === F.area) && (!F.kind || f.kind === F.kind) && (!F.lifecycle || f.lifecycle === F.lifecycle) && st(f) && remOk(f));
+    const shown = res.findings.filter((f) => (!F.sev || f.severity === F.sev) && (!F.area || f.area === F.area) && (!F.kind || f.kind === F.kind) && (!F.lifecycle || f.lifecycle === F.lifecycle) && st(f));
     return `<div class="filters">
       <div><label class="label-sm">Status</label><select class="select" data-filter="status">${opt("live", "Confirmed and unverified", F.status)}${opt("open", "Confirmed open only", F.status)}${opt("unverified", "Unverified only", F.status)}${opt("mitigated", "Mitigated by your controls", F.status)}${opt("all", "Everything", F.status)}</select></div>
       <div><label class="label-sm">Severity</label><select class="select" data-filter="sev">${opt("", "All severities", F.sev)}${SEVS.map((s) => opt(s, s, F.sev)).join("")}</select></div>
       <div><label class="label-sm">Area</label><select class="select" data-filter="area">${opt("", "All areas", F.area)}${areas.map((a) => opt(a, AREA[a], F.area)).join("")}</select></div>
       <div><label class="label-sm">Lifecycle</label><select class="select" data-filter="lifecycle">${opt("", "All stages", F.lifecycle)}${lcs.map((a) => opt(a, LABEL(a), F.lifecycle)).join("")}</select></div>
-      <div><label class="label-sm">Type</label><select class="select" data-filter="kind">${opt("", "Threats and gaps", F.kind)}${opt("threat", "Attack threats", F.kind)}${opt("gap", "Governance gaps", F.kind)}</select></div>
-      <div><label class="label-sm">Remediation</label><select class="select" data-filter="rem">${opt("", "Any", F.rem)}${opt("crit_high", "Critical and high", F.rem)}${opt("unverified", "Unverified", F.rem)}${opt("open_rem", "Remediation open", F.rem)}${opt("overdue", "Overdue", F.rem)}${opt("no_owner", "No owner", F.rem)}${opt("accepted", "Risk accepted", F.rem)}</select></div></div>
+      <div><label class="label-sm">Type</label><select class="select" data-filter="kind">${opt("", "Threats and gaps", F.kind)}${opt("threat", "Attack threats", F.kind)}${opt("gap", "Governance gaps", F.kind)}</select></div></div>
       <div class="sub">${shown.length} finding${shown.length === 1 ? "" : "s"}</div>${shown.map((f) => findingCard(f)).join("") || '<div class="empty">Nothing matches these filters.</div>'}`;
   }
   const testSel = (id) => {
@@ -437,7 +438,7 @@
         ${r.note ? `<div class="sub" style="margin-top:6px">${E(r.note)}</div>` : ""}
         <div class="tally">${Object.entries(ATM.FIVE_STATES).map(([k, l]) => `<span class="${STATE_CLS[k]}">● ${r.tally[k]} ${E(l.toLowerCase())}</span>`).join("")}</div>
         <table class="tbl" style="margin-top:8px"><thead><tr><th>Clause</th><th>Requirement</th><th>State</th><th>Why · traceability</th></tr></thead><tbody>
-        ${r.clauses.map((c) => `<tr class="st-${c.state}"><td>${E(c.ref)}</td><td>${E(c.title)}</td><td style="min-width:150px"><span class="${STATE_CLS[c.state]}">●</span> ${E(c.stateLabel)}</td><td>${E(c.why)}${c.findings.length ? `<div>Gaps: ${listFew(c.findings)}</div>` : ""}${c.unverified.length ? `<div>Unverified: ${listFew(c.unverified, 3)}</div>` : ""}${S.persona === "sec" && c.controls.length ? `<details><summary class="sub" style="cursor:pointer;margin:0">Controls and evidence (${c.controls.length})</summary><ul>${c.controls.map((x) => `<li>${E(STATUS_TXT[x.status])}: ${E(x.fix)}${x.evidence ? ` — <i>${E(x.evidence)}</i>` : ""}</li>`).join("")}</ul></details>` : ""}</td></tr>`).join("")}
+        ${r.clauses.map((c) => `<tr class="st-${c.state}"><td>${E(c.ref)}</td><td>${E(c.title)}</td><td style="min-width:150px"><span class="${STATE_CLS[c.state]}">●</span> ${E(c.stateLabel)}</td><td>${E(c.why)}${c.findings.length ? `<div>Gaps: ${listFew(c.findings)}</div>` : ""}${c.unverified.length ? `<div>Unverified: ${listFew(c.unverified, 3)}</div>` : ""}${S.persona === "sec" && c.controls.length ? `<details><summary class="toggle">Controls and evidence (${c.controls.length})</summary><ul>${c.controls.map((x) => `<li>${E(STATUS_TXT[x.status])}: ${E(x.fix)}${x.evidence ? ` — <i>${E(x.evidence)}</i>` : ""}</li>`).join("")}</ul></details>` : ""}</td></tr>`).join("")}
         </tbody></table></div>`).join("");
   }
   function coverageTab() {
@@ -483,17 +484,6 @@
       ${matrix}
       ${ok.length ? `<div class="h4">Controls in place (${ok.filter((c) => c.status === "in_place").length})</div><div class="sub">${ok.filter((c) => c.status === "in_place").map((c) => `${E(c.fix)}${c.chainsBlocked.length ? ` (blocks ${c.chainsBlocked.length} chain${c.chainsBlocked.length === 1 ? "" : "s"})` : ""}`).join(" · ")}</div>` : ""}`;
   }
-  function remediationTab() {
-    const live = res.findings.filter((f) => f.status !== "mitigated");
-    const st = live.map((f) => ({ f, r: S.remediation[f.id] || {}, x: RP.remState(S.remediation[f.id]) }));
-    const n = (fn) => st.filter(fn).length;
-    const tiles = [[n((o) => ["Critical", "High"].includes(o.f.severity)), "Critical and high", "crit_high"], [n((o) => !o.x.owner), "Without an owner", "no_owner"], [n((o) => o.x.overdue), "Overdue", "overdue"],
-      [n((o) => o.r.status === "in_progress"), "In progress", "open_rem"], [n((o) => o.x.accepted), "Risk accepted", "accepted"], [n((o) => o.f.status === "unverified"), "Unverified", "unverified"]];
-    const rows = st.map(({ f, r, x }) => `<tr class="${x.overdue ? "overdue" : ""}"><td>${statusBadge(f)}</td><td>${E(f.title)}</td><td>${E(r.owner || "—")}</td><td>${E(r.priority || "—")}</td><td>${E(r.target || "—")}${x.overdue ? ' <span class="pill unv">overdue</span>' : ""}</td><td>${E(r.status ? RP.REM_STATUS_TXT[r.status] : "Not started")}${x.acceptanceExpired ? ' <span class="pill unv">acceptance expired</span>' : ""}</td></tr>`).join("");
-    return `<div class="sub">Remediation for every open or unverified risk. Click a number to filter the Risks tab. Edit details inside each finding.</div>
-      <div class="kpis">${tiles.map(([v, l, k]) => `<button class="kpi linkish" data-act="rem-filter" data-k="${k}"><div class="n">${v}</div><div class="l">${E(l)}</div></button>`).join("")}</div>
-      ${rows ? `<div class="mxwrap"><table class="tbl"><thead><tr><th>Risk</th><th>Finding</th><th>Owner</th><th>Priority</th><th>Target</th><th>Status</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<div class="empty">Nothing to remediate.</div>'}`;
-  }
   function evidenceTab() {
     const ctl = res.controls;
     const ev = S.evidence;
@@ -524,7 +514,7 @@
     const o = (v, l, cur) => `<option value="${E(v)}" ${cur === v ? "selected" : ""}>${E(l)}</option>`;
     const base = S.compareFile ? { label: S.compareFile.label, answers: S.compareFile.answers, mode: S.mode, rulesVersion: S.compareFile.rulesVersion, history: [] }
       : snaps.find((x) => x.id === S.compareWith);
-    let body = '<div class="empty">Save a snapshot now, change your answers as you remediate, then compare. Or load an earlier exported file as the baseline.</div>';
+    let body = '<div class="empty">Save a snapshot now, update your answers as you fix things, then compare. Or load an earlier exported file as the baseline.</div>';
     if (base) {
       const prev = ATM.evaluate(R, base.answers, { mode: S.mode, persona: S.persona });
       const idx = snaps.findIndex((x) => x.id === base.id);
@@ -543,7 +533,7 @@
         <div style="margin-top:12px"><button class="btn sm" data-act="export-compare">Download comparison (Markdown)</button></div>`;
     }
     return `<div class="sub">Snapshots are saved in this browser only (up to 30). They can be lost if browser data is cleared, aren't shared between devices or browsers, and aren't kept when "Don't keep answers on this device" is on. Download important versions.</div>
-      <div class="card"><div class="cmpbar"><div style="flex:1;min-width:200px"><label class="label-sm">Snapshot label</label><input class="input" id="snapLabel" maxlength="80" placeholder="e.g. Before remediation sprint"></div><button class="btn primary sm" data-act="snap-save">Save snapshot of current assessment</button></div>
+      <div class="card"><div class="cmpbar"><div style="flex:1;min-width:200px"><label class="label-sm">Snapshot label</label><input class="input" id="snapLabel" maxlength="80" placeholder="e.g. Before security fixes"></div><button class="btn primary sm" data-act="snap-save">Save snapshot of current assessment</button></div>
       <div class="cmpbar" style="margin-top:10px"><div style="flex:1;min-width:240px"><label class="label-sm">Compare current assessment with</label><select class="select" data-act="compare-with">${o("", "Choose a snapshot…", S.compareWith)}${snaps.slice().reverse().map((x) => o(x.id, `${x.label || "Snapshot"} · ${x.date.slice(0, 16).replace("T", " ")} · ${x.recorded.overall}`, S.compareWith)).join("")}</select></div>
         <label class="btn sm">Or load a file as baseline<input type="file" accept="application/json" class="visually-hidden" data-act="compare-import"></label>
         ${S.compareWith ? `<button class="btn sm ghost" data-act="snap-del" data-id="${E(S.compareWith)}">Delete this snapshot</button>` : ""}</div>
@@ -551,11 +541,11 @@
       ${body}`;
   }
   function exportTab() {
-    return `<div class="two"><div class="card"><div style="font-weight:650">Report</div><div class="sub" style="margin-top:4px">Summary, ratings before and after controls, attack chains with test plans, every finding with attack path, evidence, test plan, framework mapping and remediation, compliance states and coverage.</div>
+    return `<div class="two"><div class="card"><div style="font-weight:650">Report</div><div class="sub" style="margin-top:4px">Summary, ratings before and after controls, attack chains with test plans, every finding with attack path, evidence, test plan, framework mapping and fix, compliance states and coverage.</div>
         <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn primary" data-act="print" data-mode="technical">Technical report (PDF)</button><button class="btn" data-act="export-md">Technical (Markdown)</button></div>
-        <div class="sub" style="margin-top:10px">Executive report: architecture, scope, inherent vs residual risk, top risks, critical paths, lifecycle distribution, remediation roadmap.</div>
+        <div class="sub" style="margin-top:10px">Executive report: architecture, scope, inherent vs residual risk, top risks, critical paths, lifecycle distribution and a fix roadmap.</div>
         <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" data-act="print" data-mode="executive">Executive report (PDF)</button><button class="btn" data-act="export-md-exec">Executive (Markdown)</button></div></div>
-      <div class="card"><div style="font-weight:650">Data</div><div class="sub" style="margin-top:4px">For pen-test planning, ticketing or your own tooling. CSV includes remediation columns; JSON follows schema version ${E(RP.RESULT_SCHEMA_VERSION)}.</div>
+      <div class="card"><div style="font-weight:650">Data</div><div class="sub" style="margin-top:4px">For pen-test planning, ticketing or your own tooling. CSV has one row per finding; JSON follows schema version ${E(RP.RESULT_SCHEMA_VERSION)}.</div>
         <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" data-act="export-csv">Findings (CSV)</button><button class="btn" data-act="export-json">Full result (JSON)</button><button class="btn" data-act="export-answers">Answers (JSON)</button><button class="btn" data-act="export-evidence">Evidence (CSV)</button></div></div></div>
       <div class="banner" style="margin-top:16px">Exports are generated in your browser. Nothing is uploaded anywhere. Exported files contain your answers — store and share them as you would any security assessment.</div>`;
   }
@@ -563,17 +553,38 @@
     if (!(S.answers.caps || []).length) return `<div class="empty">Start with <b>What are you building?</b> — the report fills in as you answer.<div style="margin-top:12px"><button class="btn primary" data-act="go" data-i="0">Go to the first step</button></div></div>`;
     const open = res.findings.filter((f) => f.status === "open"), unv = res.findings.filter((f) => f.status === "unverified");
     const conf = res.chains.filter((c) => c.status === "confirmed").length, pot = res.chains.filter((c) => c.status === "potential").length, blk = res.chains.filter((c) => c.status === "blocked").length;
-    const kpis = [[open.length, "Confirmed open risks"], [unv.length, "Unverified risks"], [conf + (pot ? ` +${pot}` : ""), "Attack chains (confirmed + potential)"], [blk, "Chains blocked by your controls"], [res.completeness.percent + "%", "Assessment completeness"]];
-    const tabs = [["overview", "Overview"], ["risks", `Risks (${open.length + unv.length})`], ["chains", `Attack paths (${conf + pot + res.paths.distinct})`], ["graph", "Attack graph"], ["controls", "Controls"],
-      ["remediation", "Remediation"], ["quick", "Quick wins"], ["coverage", "Coverage"], ["frameworks", "Frameworks"], ["compliance", "Compliance"], ["evidence", `Evidence (${S.evidence.length})`], ["compare", "Compare"], ["export", "Export"]];
-    const body = { overview: overviewTab, risks: risksTab, chains: chainsTab, graph: graphTab, controls: controlsTab, remediation: remediationTab, quick: quickWinsTab, coverage: coverageTab,
+    const mit = res.findings.length - open.length - unv.length;
+    const groups = [
+      ["Findings", [["overview", "Overview", ""], ["risks", "Risks", open.length + unv.length], ["chains", "Attack paths", conf + pot + res.paths.distinct], ["graph", "Attack graph", ""]]],
+      ["Fix", [["controls", "Controls", ""], ["quick", "Quick wins", ""]]],
+      ["Assurance", [["coverage", "Coverage", ""], ["frameworks", "Frameworks", ""], ["compliance", "Compliance", res.compliance.length || ""], ["evidence", "Evidence", S.evidence.length || ""]]],
+      ["Share", [["compare", "Compare", snaps.length || ""], ["export", "Export", ""]]],
+    ];
+    const body = { overview: overviewTab, risks: risksTab, chains: chainsTab, graph: graphTab, controls: controlsTab, quick: quickWinsTab, coverage: coverageTab,
       frameworks: frameworksTab, compliance: complianceTab, evidence: evidenceTab, compare: compareTab, export: exportTab }[S.tab] || overviewTab;
-    const warn = res.completeness.unknownControls ? `<div class="banner warn">⚠ ${res.completeness.unknownControls} control${res.completeness.unknownControls === 1 ? " is" : "s are"} unknown. Risks that depend only on them are shown as <b>unverified</b>, not confirmed. ${S.mode === "quick" ? "Answer them, or switch to Thorough, to settle them." : "Answer them to settle them."}</div>` : "";
-    return `<div class="rhead"><div><div class="eyebrow">Threat model report</div><h1 class="title">${E(S.project || "Untitled assessment")}</h1>
-        <div class="sub" style="margin:0">${new Date().toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })} · ${S.mode === "quick" ? "Quick" : "Thorough"} assessment · written for ${E(PERSONA[S.persona])} · rules v${E(RULES_VERSION)}</div></div>
-        <div style="text-align:right"><div class="sub" style="margin:0 0 4px">Overall rating (confirmed)</div>${sev(res.overall)}${res.potentialOverall !== res.overall ? `<div class="sub" style="margin:4px 0 0">up to ${E(res.potentialOverall)} if unknowns are missing</div>` : ""}</div></div>
-      <div class="kpis">${kpis.map(([n, l]) => `<div class="kpi"><div class="n">${E(n)}</div><div class="l">${E(l)}</div></div>`).join("")}</div>${warn}
-      <div class="tabs" role="tablist">${tabs.map(([k, l]) => `<button role="tab" class="${S.tab === k ? "on" : ""}" aria-selected="${S.tab === k}" data-act="tab" data-t="${k}">${E(l)}</button>`).join("")}</div>
+    const c = res.completeness;
+    const firstGap = steps.findIndex((sid) => sid !== "report" && sid !== "setup" && (() => { const [d, t] = progress(sid); return d < t; })());
+    const SEVC = { Critical: "crit", High: "high", Medium: "med", Low: "low", None: "none" };
+    const stat = (n, l, sub) => `<div class="cv-stat"><div class="n">${n}</div><div class="l">${E(l)}</div>${sub ? `<div class="s">${sub}</div>` : ""}</div>`;
+    const status = c.percent < 70
+      ? `<div class="cv-status"><span class="dot warn"></span><div><b>Preliminary.</b> ${c.percent}% of applicable questions answered; ${c.unknownControls} control${c.unknownControls === 1 ? " is" : "s are"} still unknown, so ${unv.length} risk${unv.length === 1 ? " is" : "s are"} unverified.${res.potentialOverall !== res.overall ? ` The rating could rise to <b>${E(res.potentialOverall)}</b>.` : ""}</div>${firstGap >= 0 ? `<button class="btn sm" data-act="go" data-i="${firstGap}">Continue answering →</button>` : ""}</div>`
+      : c.unknownControls ? `<div class="cv-status"><span class="dot info"></span><div>${c.unknownControls} control${c.unknownControls === 1 ? " is" : "s are"} unknown; ${unv.length} risk${unv.length === 1 ? " is" : "s are"} unverified${res.potentialOverall !== res.overall ? ` (could rise to <b>${E(res.potentialOverall)}</b>)` : ""}.</div>${firstGap >= 0 ? `<button class="btn sm" data-act="go" data-i="${firstGap}">Answer them →</button>` : ""}</div>` : "";
+    return `<section class="cover">
+        <div class="cv-top">
+          <div class="cv-id"><div class="eyebrow">Threat model report</div>
+            <input class="title-input" id="projName" placeholder="Untitled assessment" value="${E(S.project)}" maxlength="120" aria-label="Assessment name" title="Click to rename">
+            <div class="cv-meta">${new Date().toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}<span>·</span>${S.mode === "quick" ? "Quick" : "Thorough"} assessment<span>·</span>${E(PERSONA[S.persona])} view<span>·</span>rules v${E(RULES_VERSION)}</div></div>
+          <div class="cv-rating r-${SEVC[res.overall]}"><div class="k">Overall risk</div><div class="v">${E(res.overall === "None" ? "No confirmed risks" : res.overall)}</div><div class="s">From confirmed findings.<br>Before your controls: ${E(res.inherentOverall)}</div></div>
+        </div>
+        <div class="cv-stats">
+          ${stat(open.length, "Confirmed risks")}${stat(unv.length, "Unverified")}${stat(mit, "Mitigated")}
+          ${stat(conf, "Attack chains", pot ? `+${pot} potential` : blk ? `${blk} blocked` : "")}
+          <div class="cv-stat"><div class="n">${c.percent}%</div><div class="l">Complete</div><div class="bar"><i style="width:${c.percent}%"></i></div></div>
+        </div>
+        ${status}
+      </section>
+      <nav class="tabbar" role="tablist" aria-label="Report sections">${groups.map(([g, ts]) => `<div class="tg"><div class="tg-l">${E(g)}</div><div class="tg-b">${ts.map(([k, l, n]) =>
+        `<button role="tab" class="tab ${S.tab === k ? "on" : ""}" aria-selected="${S.tab === k}" data-act="tab" data-t="${k}">${E(l)}${n !== "" ? `<span class="cnt">${E(n)}</span>` : ""}</button>`).join("")}</div></div>`).join("")}</nav>
       ${body()}
       <div style="margin-top:22px"><button class="btn" data-act="go" data-i="${idx - 1}">← Back to questions</button></div>`;
   }
@@ -586,7 +597,6 @@
       body = `<h2>Share this assessment</h2>
         <div class="banner warn" style="margin:10px 0">A share link contains your answers (data types, controls, weaknesses). Treat it like the assessment itself. <b>Without a passphrase the link is only Base64-encoded — that is not encryption;</b> anyone who sees the link can read it.</div>
         <label class="side-check"><input type="checkbox" id="shProj" ${m.includeProject !== false ? "checked" : ""}> Include the assessment name</label>
-        <label class="side-check"><input type="checkbox" id="shRem" ${m.includeRem ? "checked" : ""}> Include remediation notes</label>
         <label class="label-sm" for="shPass" style="margin-top:10px">Passphrase (recommended, 8+ characters)</label>
         <input class="input" id="shPass" type="password" autocomplete="new-password" placeholder="Leave empty for an unprotected link">
         <div class="sub">Encrypted in your browser with AES-GCM (key from PBKDF2-SHA256, ${RP.PBKDF2_ITERATIONS.toLocaleString()} iterations). Send the passphrase through a different channel.</div>
@@ -598,6 +608,20 @@
         <input class="input" id="unPass" type="password" autocomplete="off" style="margin-top:10px">
         ${m.error ? `<div class="banner warn" style="margin-top:10px">${E(m.error)}</div>` : ""}
         <div class="mrow"><button class="btn" data-act="modal-close">Cancel</button><button class="btn primary" data-act="unlock">Open</button></div>`;
+    } else if (m.kind === "project") {
+      body = `<h2>Save, open or share</h2>
+        <div class="pm">
+          <div class="pm-row"><div><b>Download a copy</b><div class="sub" style="margin:2px 0 0">Save your answers and evidence notes to a file, to keep or to continue later.</div></div><button class="btn sm" data-act="export-answers">Download</button></div>
+          <div class="pm-row"><div><b>Open a saved file</b><div class="sub" style="margin:2px 0 0">Continue from a file you downloaded earlier. It replaces your current answers.</div></div><label class="btn sm">Choose file<input type="file" accept="application/json" class="visually-hidden" data-act="import"></label></div>
+          <div class="pm-row"><div><b>Share a link</b><div class="sub" style="margin:2px 0 0">Send this assessment to someone. You can protect the link with a passphrase.</div></div><button class="btn sm" data-act="share">Create link…</button></div>
+        </div>
+        <label class="side-check pm-keep"><input type="checkbox" data-act="keep-local" ${noStore ? "" : "checked"}> Keep my answers in this browser
+          <span class="sub" style="margin:0">Untick on a shared computer: everything saved here is deleted, including snapshots and older versions.</span></label>
+        <div class="mrow"><button class="btn primary" data-act="modal-close">Done</button></div>`;
+    } else if (m.kind === "example") {
+      const x = EXAMPLES.find((e) => e.id === m.id);
+      body = `<h2>Load the example “${E(x ? x.name : "")}”?</h2><div class="sub">This replaces your current answers. Download them first if you want to keep them.</div>
+        <div class="mrow"><button class="btn" data-act="modal-close">Cancel</button><button class="btn" data-act="export-answers">Download mine first</button><button class="btn primary" data-act="example-confirm" data-id="${E(m.id)}">Replace with example</button></div>`;
     } else if (m.kind === "plain-loaded") {
       body = `<h2>Assessment loaded from a link</h2><div class="sub">This link was not encrypted, so anyone who saw it could read these answers. Use a passphrase-protected link next time.</div>
         <div class="mrow"><button class="btn primary" data-act="modal-close">OK</button></div>`;
@@ -613,7 +637,7 @@
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1500);
   }
-  const meta = (mode) => ({ project: S.project, remediation: S.remediation, evidence: S.evidence, tests: S.tests, persona: S.persona, rulesVersion: RULES_VERSION, mode });
+  const meta = (mode) => ({ project: S.project, evidence: S.evidence, tests: S.tests, persona: S.persona, rulesVersion: RULES_VERSION, mode });
   const toMarkdown = (mode) => RP.toMarkdown(R, res, meta(mode));
   const toCSV = () => RP.toCSV(R, res, meta());
   function printView(mode) {
@@ -650,10 +674,10 @@
   function render() {
     compute();
     const idx = S.step;
-    const page = steps[idx] === "report" ? reportPage(idx) : questionPage(steps[idx], idx);
+    const page = steps[idx] === "report" ? reportPage(idx) : steps[idx] === "setup" ? setupPage() : questionPage(steps[idx], idx);
     document.getElementById("side").innerHTML = sidebar();
     document.body.dataset.persona = S.persona;
-    document.getElementById("main").innerHTML = topbar() + page;
+    document.getElementById("main").innerHTML = page;
     document.getElementById("modal").innerHTML = modal();
     document.title = (S.project ? S.project + " · " : "") + "ModelX";
     save();
@@ -673,11 +697,15 @@
       setAnswer(q.id, q.options.map((o) => o.value).filter((v) => cur.has(v))); render();
     } else if (el.matches("select[data-filter]")) { S.filters[el.dataset.filter] = el.value; render(); }
     else if (el.matches('input[data-act="toggle-blocked"]')) { S.showBlocked = el.checked; render(); }
-    else if (el.matches('input[data-act="nostore"]')) {
-      noStore = el.checked;
+    else if (el.matches('select[data-act="example-pick"]')) {
+      const id = el.value; if (!EXAMPLES.some((e) => e.id === id)) return;
+      if (Object.keys(S.answers).length) { S.modal = { kind: "example", id }; render(); }
+      else loadExample(id);
+    } else if (el.matches('input[data-act="keep-local"]')) {
+      noStore = !el.checked;
       try { RP.setNoStore(localStorage, noStore); } catch (e) { /* ignore */ }
       toast(noStore ? "Answers removed from this device and won't be saved" : "Answers will be saved in this browser"); render();
-    } else if (el.matches("[data-rem]")) { setRem(el.dataset.id, el.dataset.rem, el.value); render(); }
+    }
     else if (el.matches('select[data-graph="chain"]')) { S.graphChain = el.value; render(); }
     else if (el.matches('input[data-act="toggle-derived"]')) { S.graphDerived = el.checked; S.graphChain = ""; render(); }
     else if (el.matches("select[data-test]")) {
@@ -702,15 +730,12 @@
       });
     }
   });
-  function setRem(id, key, val) {
-    const cur = { ...(S.remediation[id] || {}), [key]: val };
-    const clean = RP.sanitizeRemediation(R, { [id]: cur });
-    if (clean[id]) S.remediation[id] = clean[id]; else delete S.remediation[id];
-    save();
+  function loadExample(id) {
+    const x = EXAMPLES.find((e) => e.id === id); if (!x) return;
+    loadPayload({ answers: x.answers, project: x.name }); S.step = 1; render(); toast("Example loaded: " + x.name);
   }
   document.addEventListener("input", (ev) => {
     if (ev.target.id === "projName") { S.project = RP.cleanText(ev.target.value, 120); save(); }
-    else if (ev.target.matches("input[data-rem], textarea[data-rem]")) setRem(ev.target.dataset.id, ev.target.dataset.rem, ev.target.value);
   });
   document.addEventListener("click", (ev) => {
     const el = ev.target.closest("[data-act]");
@@ -723,21 +748,27 @@
     else if (act === "tab") { S.tab = el.dataset.t; render(); }
     else if (act === "ms-toggle") { S.openMs = S.openMs === el.dataset.q ? null : el.dataset.q; render(); }
     else if (act === "ms-remove") { ev.stopPropagation(); const q = el.dataset.q; setAnswer(q, (S.answers[q] || []).filter((v) => v !== el.dataset.v)); render(); }
-    else if (act === "load-example") {
-      const id = document.getElementById("exPick").value; const x = EXAMPLES.find((e) => e.id === id);
-      if (!x) { toast("Choose an example first"); return; }
-      loadPayload({ answers: x.answers, project: x.name }); render(); toast("Example loaded");
-    } else if (act === "new") {
+    else if (act === "pick") { const q = el.dataset.q; setAnswer(q, S.answers[q] === el.dataset.v ? "" : el.dataset.v); render(); }
+    else if (act === "chip") {
+      const q = R.qById[el.dataset.q], cur = new Set(S.answers[q.id] || []);
+      cur.has(el.dataset.v) ? cur.delete(el.dataset.v) : cur.add(el.dataset.v);
+      // "None"-style options are exclusive
+      const none = q.options.find((o) => o.value === "none");
+      if (none && el.dataset.v === "none" && cur.has("none")) { cur.clear(); cur.add("none"); } else if (none && el.dataset.v !== "none") cur.delete("none");
+      setAnswer(q.id, q.options.map((o) => o.value).filter((v) => cur.has(v))); render();
+    }
+    else if (act === "example-confirm") loadExample(el.dataset.id);
+    else if (act === "project-menu") { ev.preventDefault(); S.modal = { kind: "project" }; render(); }
+    else if (act === "new") {
       if (Object.keys(S.answers).length && !S.confirmNew) { S.confirmNew = true; render(); setTimeout(() => { if (S.confirmNew) { S.confirmNew = false; render(); } }, 4000); return; }
       S = { ...fresh(), persona: S.persona };
       try { for (const k of LEGACY) localStorage.removeItem(k); } catch (e) { /* ignore */ } // cleared answers must not come back via migration
       render();
-    } else if (act === "export-answers") download(slug() + "-answers.json", "application/json", JSON.stringify({ project: S.project, rulesVersion: RULES_VERSION, answers: S.answers, remediation: S.remediation, evidence: S.evidence, tests: S.tests }, null, 2));
+    } else if (act === "export-answers") download(slug() + "-answers.json", "application/json", JSON.stringify({ project: S.project, rulesVersion: RULES_VERSION, answers: S.answers, evidence: S.evidence, tests: S.tests }, null, 2));
     else if (act === "export-md") download(slug() + ".md", "text/markdown", toMarkdown("technical"));
     else if (act === "export-md-exec") download(slug() + "-executive.md", "text/markdown", toMarkdown("executive"));
     else if (act === "export-evidence") download(slug() + "-evidence.csv", "text/csv", RP.evidenceCSV(R, S.evidence));
     else if (act === "toggle-paths") { S.showAllPaths = !S.showAllPaths; render(); }
-    else if (act === "rem-filter") { S.filters = { ...fresh().filters, status: "all", rem: el.dataset.k }; S.tab = "risks"; render(); }
     else if (act === "ev-add") {
       const g = (id) => document.getElementById(id).value;
       const rec = { id: rid("ev"), control: g("evControl"), finding: g("evFinding"), type: g("evType"), status: g("evStatus"), ref: g("evRef"), description: g("evDesc"),
@@ -748,7 +779,7 @@
     } else if (act === "ev-del") { S.evidence = S.evidence.filter((x) => x.id !== el.dataset.id); save(); render(); }
     else if (act === "snap-save") {
       const label = RP.cleanText(document.getElementById("snapLabel").value || "", 80);
-      snaps = RP.sanitizeSnapshots(R, snaps.concat(RP.makeSnapshot(res, { label, project: S.project, remediation: S.remediation }, rid("snap"))));
+      snaps = RP.sanitizeSnapshots(R, snaps.concat(RP.makeSnapshot(res, { label, project: S.project }, rid("snap"))));
       save(); render(); toast(noStore ? "Snapshot kept for this session only (storage is off)" : "Snapshot saved in this browser");
     } else if (act === "snap-del") { snaps = snaps.filter((x) => x.id !== el.dataset.id); S.compareWith = ""; save(); render(); }
     else if (act === "compare-clear") { S.compareFile = null; render(); }
@@ -760,14 +791,14 @@
     else if (act === "export-csv") download(slug() + "-findings.csv", "text/csv", toCSV());
     else if (act === "export-json") download(slug() + "-result.json", "application/json", JSON.stringify(RP.toJSON(R, res, meta("technical")), null, 2));
     else if (act === "print") { printMode = el.dataset.mode || "technical"; printView(printMode); window.print(); }
-    else if (act === "share") { S.modal = { kind: "share", includeProject: true, includeRem: false }; render(); }
+    else if (act === "share") { S.modal = { kind: "share", includeProject: true }; render(); }
     else if (act === "modal-close") { S.modal = null; pendingEncrypted = null; render(); }
     else if (act === "share-make") {
       const pass = document.getElementById("shPass").value;
-      const incP = document.getElementById("shProj").checked, incR = document.getElementById("shRem").checked;
-      const payload = { v: 1, project: incP ? S.project : "", answers: S.answers, remediation: incR ? S.remediation : {} };
+      const incP = document.getElementById("shProj").checked;
+      const payload = { v: 1, project: incP ? S.project : "", answers: S.answers };
       const base = location.origin + location.pathname + "#";
-      const done = (frag, enc) => { S.modal = { kind: "share", includeProject: incP, includeRem: incR, link: base + frag, encrypted: enc }; render(); };
+      const done = (frag, enc) => { S.modal = { kind: "share", includeProject: incP, link: base + frag, encrypted: enc }; render(); };
       if (pass) RP.encodeEncrypted(payload, pass).then((f) => done(f, true), (e) => { S.modal = { ...S.modal, error: e.message }; render(); });
       else done(RP.encodePlain(payload), false);
     } else if (act === "share-copy") {

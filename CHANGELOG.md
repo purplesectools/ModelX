@@ -4,8 +4,30 @@
 
 **Renamed to ModelX** (app title, page, reports, exports, package). Saved data keys (`atm.*`) are unchanged, so nothing saved is lost.
 
+**Visual design**
+- Typefaces: Inter (body) and Plus Jakarta Sans (headings), both OFL-1.1. They are bundled in `site/fonts` and loaded only from the site itself; the CSP adds `font-src 'self'`.
+- No plain white anywhere: cards, tables, pop-ups and panels are tinted glass that picks up the persona colours. Every clickable item is a styled button: "Why this rating" and similar toggles are pill buttons, finding rows have a chevron button, and links became buttons.
+- Text colours are tinted to each persona instead of flat black. Unselected controls sit on a tinted surface. Selected answers are filled: the persona gradient, or green, amber, red or grey for Yes, Partly, No and Not sure. There are soft background glows, gradient accents (page titles, section markers, primary buttons, card top edges) and layered card shadows.
+
+**Engagement setup**
+- Every assessment now starts with a setup step: name, who the report is for (AI/ML engineer or pen tester), and depth (Quick or Thorough). The always-visible top bar is gone. The sidebar shows the engagement and its settings; click it to change them.
+- The report header is a single cover card: rating panel, one row of figures, and one status line with "Continue answering".
+
+**Removed**
+- Remediation tracking (owner, priority, target date, status, risk acceptance, closure evidence), with its tab, filters, form and CSV columns. ModelX is a threat-modelling tool, not a ticket tracker: export findings (CSV or JSON) into your own tracker. Remediation data in older saved files is ignored.
+
 **Fixes**
+- **Question UI:** answers are now one-click choice buttons. Control answers are colour-coded: Yes green, Partly amber, No red, Not sure grey. Multi-select answers are checkbox chips, with "None" exclusive. Each question is numbered and gets a tick when answered. "Why we ask" is now a "?" button that opens a short popover with the risks the question affects. No question uses a dropdown any more.
+- **Simpler sidebar:** the five project buttons became three:
+  - an example picker that loads on selection, and asks before replacing your answers
+  - "Save, open or share…", which opens one dialog for download, open file, share link and the keep-in-browser setting
+  - "Start over"
 - Saved v2 assessments are migrated on first load. The v2 copy is left in place; v3.0 deleted it.
+- **False confirmed risk from a capability alone:** with only "AI tooling / harness" selected, *unsafe code execution* showed as a confirmed High. Its only control (sandboxing) sat in a section that harness projects never see, and the engine treated "no askable control" as "confirmed open". The same fault affected *physical adversarial attacks* (edge without training) and *harmful content* (image generation without an LLM).
+  - The three controls (`sandbox`, `adv_testing`, `content_safety`) now appear wherever their risks apply.
+  - The engine now reports a risk with no askable control as *unverified*. Only design-level threats can be confirmed without a control.
+  - Regression tests cover every single capability and every pair of capabilities.
+  - The sidebar now says "Confirmed risk" and shows the possible worst case.
 - **Privacy (release blocker):** "Don't keep answers on this device" now removes all assessment data, including legacy v2 data and snapshots. Storage keys are defined in one place, and the purge also runs on save and at startup while the mode is on. "Start a new assessment" also clears legacy data, so cleared answers can't return through migration. There is a regression test in `tests/report.test.js` plus a browser test.
 
 **Rules**

@@ -497,6 +497,46 @@ questions:
     ask: {ai: "Are training data licences checked, and outputs screened for copyrighted or proprietary content?", sec: "Training-data licensing review and IP-aware output filtering"}
     fix_label: {ai: "Check data licences and screen outputs for copyrighted content", sec: "Review data licensing and filter outputs for protected content"}
 
+  - id: sandbox
+    section: platform
+    tier: core
+    type: control
+    control_type: preventive
+    evidence: "Sandbox configuration (isolation technology, no credentials, egress rules) and escape-test results"
+    fix_label: {ai: "Run generated code in an isolated sandbox", sec: "Isolate execution (microVM/gVisor, no secrets, restricted egress)"}
+    show_when: {any: [{tools: [code, browse]}, {caps: harness}]}
+    ask:
+      ai: "Where does generated code or browsing run?"
+      sec: "Execution isolation for code / browsing"
+    options:
+      - {value: isolated, score: yes, label: {ai: "An isolated sandbox with no secrets and limited network", sec: "Isolated sandbox (microVM/gVisor), no secrets, egress-restricted"}}
+      - {value: container, score: partial, label: {ai: "A container that can reach some things", sec: "Container with partial access"}}
+      - {value: host, score: no, label: {ai: "Directly on a server or developer machine", sec: "Host / unrestricted"}}
+
+  - id: adv_testing
+    section: platform
+    tier: core
+    type: control
+    show_when: {caps: [train, edge]}
+    control_type: detective
+    evidence: "Adversarial robustness test report with robust-accuracy results"
+    fix_label: {ai: "Test against inputs designed to fool the model", sec: "Run adversarial robustness testing"}
+    ask:
+      ai: "Have you tested it against inputs designed to fool it?"
+      sec: "Adversarial robustness testing"
+
+  - id: content_safety
+    section: platform
+    tier: core
+    type: control
+    control_type: preventive
+    evidence: "Moderation configuration and policy; recent bypass-rate test results"
+    fix_label: {ai: "Add a content moderation filter", sec: "Deploy output content-safety moderation"}
+    show_when: {caps: [llm, genmedia], exposure: [public, customers, partners]}
+    ask:
+      ai: "Do you filter harmful or off-policy content in outputs?"
+      sec: "Output content-safety moderation"
+
   - id: release_style
     section: platform
     tier: deep
@@ -675,18 +715,6 @@ questions:
       ai: "Do you filter outputs for sensitive data (redact PII, secrets)?"
       sec: "Output DLP / sensitive-data redaction"
 
-  - id: content_safety
-    section: llm
-    tier: core
-    type: control
-    control_type: preventive
-    evidence: "Moderation configuration and policy; recent bypass-rate test results"
-    fix_label: {ai: "Add a content moderation filter", sec: "Deploy output content-safety moderation"}
-    show_when: {exposure: [public, customers, partners]}
-    ask:
-      ai: "Do you filter harmful or off-policy content in outputs?"
-      sec: "Output content-safety moderation"
-
   - id: factual_reliance
     section: llm
     tier: core
@@ -860,22 +888,6 @@ questions:
       - {value: user_scoped, score: yes, label: {ai: "The signed-in user's own, limited permissions", sec: "Delegated per-user, least-privilege"}}
       - {value: service_scoped, score: partial, label: {ai: "A dedicated account with only what it needs", sec: "Dedicated least-privilege service identity"}}
       - {value: shared_admin, score: no, label: {ai: "A shared, powerful key", sec: "Shared high-privilege credential"}}
-
-  - id: sandbox
-    section: agent
-    tier: core
-    type: control
-    control_type: preventive
-    evidence: "Sandbox configuration (isolation technology, no credentials, egress rules) and escape-test results"
-    fix_label: {ai: "Run generated code in an isolated sandbox", sec: "Isolate execution (microVM/gVisor, no secrets, restricted egress)"}
-    show_when: {any: [{tools: [code, browse]}, {caps: harness}]}
-    ask:
-      ai: "Where does generated code or browsing run?"
-      sec: "Execution isolation for code / browsing"
-    options:
-      - {value: isolated, score: yes, label: {ai: "An isolated sandbox with no secrets and limited network", sec: "Isolated sandbox (microVM/gVisor), no secrets, egress-restricted"}}
-      - {value: container, score: partial, label: {ai: "A container that can reach some things", sec: "Container with partial access"}}
-      - {value: host, score: no, label: {ai: "Directly on a server or developer machine", sec: "Host / unrestricted"}}
 
   - id: egress_control
     section: agent
@@ -1321,17 +1333,6 @@ questions:
     ask:
       ai: "Would you notice someone systematically probing the model?"
       sec: "Detection of extraction / probing query patterns"
-
-  - id: adv_testing
-    section: training
-    tier: core
-    type: control
-    control_type: detective
-    evidence: "Adversarial robustness test report with robust-accuracy results"
-    fix_label: {ai: "Test against inputs designed to fool the model", sec: "Run adversarial robustness testing"}
-    ask:
-      ai: "Have you tested it against inputs designed to fool it?"
-      sec: "Adversarial robustness testing"
 
   - id: drift_monitoring
     section: training

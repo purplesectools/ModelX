@@ -372,9 +372,13 @@
     // Status: mitigated (every control in place) · open (a confirmed gap, or no control can address it)
     //         · unverified (the only gaps are unknown controls).
     let status;
+    // A threat is only "open" without controls when it is a design-level threat (NO_CONTROL_OK).
+    // If its controls exist but none is asked for this system, nothing confirms the gap: unverified.
+    const designLevel = !(t.controls || []).length;
     if (controls.length && !missing.length) status = "mitigated";
-    else if (!controls.length || confirmedGaps.length) status = "open";
+    else if (confirmedGaps.length || (designLevel && !controls.length)) status = "open";
     else status = "unverified";
+    if (!controls.length && !designLevel) reasons.push("None of this risk's controls is asked for this system, so it can't be confirmed: shown as unverified");
     const confidence = !controls.length || unknownN === 0 ? "High" : unknownN * 2 < controls.length ? "Medium" : "Low";
 
     const path = (t.attack_path || []).map((st) => {

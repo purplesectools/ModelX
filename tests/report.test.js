@@ -12,18 +12,19 @@ const saas = CASES.find((c) => c.id === "saas_agent");
 
 test("CSV has the documented columns, one row per finding, and neutralises formulas", () => {
   const res = ATM.evaluate(R, saas.answers);
-  const rem = { [res.findings[0].id]: { owner: "=HYPERLINK(\"http://x\")", priority: "P1", status: "in_progress", target: "2027-01-31", notes: "check" } };
-  const csv = RP.toCSV(R, res, { remediation: RP.sanitizeRemediation(R, rem) });
+  const csv = RP.toCSV(R, res, {});
   const lines = csv.split("\r\n");
   assert.equal(lines.length, res.findings.length + 1);
   assert.equal(lines[0], RP.CSV_COLUMNS.map((c) => `"${c}"`).join(","));
-  for (const col of ["status", "inherent_score", "lifecycle", "component", "vector", "evidence_to_request", "nist_ai_600_1", "remediation_owner", "remediation_target_date", "remediation_status"]) assert.ok(RP.CSV_COLUMNS.includes(col), col);
-  assert.ok(lines[1].includes(`"'=HYPERLINK`), "formula should be prefixed with a quote");
+  for (const col of ["status", "inherent_score", "lifecycle", "component", "vector", "evidence_to_request", "nist_ai_600_1", "evidence_on_record"]) assert.ok(RP.CSV_COLUMNS.includes(col), col);
+  assert.ok(!RP.CSV_COLUMNS.some((c) => c.startsWith("remediation")), "no remediation tracking columns");
+  const ev = RP.evidenceCSV(R, RP.sanitizeEvidence(R, [{ id: "ev-form1", control: "logging", ref: "=HYPERLINK(\"http://x\")" }]));
+  assert.ok(ev.includes(`"'=HYPERLINK`), "formula should be prefixed with a quote");
 });
 
-test("JSON export is versioned and carries the full result and remediation", () => {
+test("JSON export is versioned and carries the full result", () => {
   const res = ATM.evaluate(R, saas.answers);
-  const j = RP.toJSON(R, res, { project: "x", remediation: {} });
+  const j = RP.toJSON(R, res, { project: "x" });
   assert.equal(j.schema_version, RP.RESULT_SCHEMA_VERSION);
   for (const k of ["overall", "potential_overall", "inherent_overall", "completeness", "findings", "chains", "compliance", "framework_coverage", "breakdown", "to_verify"]) assert.ok(k in j.result, k);
   assert.ok(j.frameworks.nist_genai && j.frameworks.owasp_llm.mapped_on);
@@ -43,11 +44,11 @@ test("Markdown export covers every finding, chain, compliance regime and the cov
 });
 
 test("imports drop unknown questions, invalid options and prototype keys", () => {
-  const evil = JSON.parse('{"answers":{"caps":["llm","<img src=x onerror=alert(1)>"],"exposure":"public","__proto__":{"x":1},"nope":"1","auth":["none"]},"project":"a\\u0000b<script>","remediation":{"direct_prompt_injection":{"priority":"P9","target":"tomorrow","status":"fixed","owner":"me"},"constructor":{"owner":"x"}}}');
+  const evil = JSON.parse('{"answers":{"caps":["llm","<img src=x onerror=alert(1)>"],"exposure":"public","__proto__":{"x":1},"nope":"1","auth":["none"]},"project":"a\\u0000b<script>","remediation":{"direct_prompt_injection":{"owner":"me"}}}');
   const d = RP.parseSaved(R, JSON.stringify(evil));
   assert.deepEqual(d.answers, { caps: ["llm"], exposure: "public" });
   assert.equal(d.project, "ab<script>");
-  assert.deepEqual(d.remediation, { direct_prompt_injection: { status: "fixed", owner: "me" } });
+  assert.equal(d.remediation, undefined, "old remediation data in files is ignored");
   assert.equal(({}).x, undefined);
   assert.throws(() => RP.parseSaved(R, "{}"));
   assert.throws(() => RP.parseSaved(R, "not json"));
@@ -140,4 +141,11 @@ test("app.js routes every no-storage path through the shared purge", () => {
   assert.ok(/if \(noStore\) \{ RP\.purgeAssessmentData\(localStorage\); return; \}/.test(src), "save() purges in no-storage mode");
   assert.ok(/if \(noStore\) RP\.purgeAssessmentData\(localStorage\)/.test(src), "startup purges in no-storage mode");
   assert.ok(!/"atm\.state\.v\d"/.test(src), "storage keys are defined only in report.js");
+});
+
+test("stylesheet braces balance (a broken rule silently unstyles everything after it)", () => {
+  const css = require("fs").readFileSync(require("path").join(__dirname, "..", "site", "styles.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  let depth = 0;
+  for (const ch of css) { if (ch === "{") depth++; if (ch === "}") depth--; assert.ok(depth >= 0, "extra closing brace"); }
+  assert.equal(depth, 0, "unclosed rule");
 });

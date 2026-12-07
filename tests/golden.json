@@ -270,13 +270,12 @@
   ]
  },
  "eval_harness": {
-  "overall": "Medium",
+  "overall": "Low",
   "potential": "High",
   "findings": [
-   "improper_output_handling:open:10:15",
-   "unsafe_code_execution:open:8:8",
-   "eval_contamination:open:6:9",
+   "improper_output_handling:open:5:15",
    "harness_credential_exposure:open:4:8",
+   "eval_contamination:open:3:9",
    "nhi_credential_sprawl:unverified:12:16",
    "unsafe_model_artifacts:unverified:10:10",
    "model_version_drift:unverified:9:9",
@@ -293,6 +292,7 @@
    "pipeline_compromise:mitigated:5:10",
    "cloud_misconfiguration:mitigated:4:8",
    "data_at_rest_exposure:mitigated:4:8",
+   "unsafe_code_execution:mitigated:4:8",
    "vulnerable_ai_stack:mitigated:4:8",
    "context_flooding:mitigated:3:6",
    "log_data_exposure:mitigated:3:9",
@@ -300,17 +300,17 @@
    "undocumented_system:mitigated:2:6"
   ],
   "chains": [
-   "injection_to_downstream:potential:10",
+   "injection_to_downstream:potential:5",
    "tampered_release:blocked:0",
    "vulnerable_stack_takeover:blocked:0"
   ],
-  "paths": "19/16/1",
+  "paths": "9/8/1",
   "controls": [
    "ai_gateway:Now:11",
    "inventory:Now:16",
-   "service_identity:Now:12",
    "llm_redteam:Now:15",
-   "output_encoding:Now:10"
+   "service_identity:Now:12",
+   "output_dlp:Now:8"
   ]
  },
  "image_generator": {
@@ -958,8 +958,8 @@
   "potential": "High",
   "findings": [
    "harness_extension_supply_chain:open:16:16",
+   "unsafe_code_execution:open:15:15",
    "framework_insecure_defaults:open:12:12",
-   "unsafe_code_execution:open:12:12",
    "harness_credential_exposure:open:8:8",
    "untracked_ai_components:open:6:6",
    "orphaned_ai_assets:open:3:6",
@@ -990,11 +990,11 @@
   ],
   "paths": "5/2/3",
   "controls": [
+   "sandbox:Now:35",
    "inventory:Now:25",
    "harness_secrets:Now:8",
    "harness_autoapprove:Now:12",
-   "ai_gateway:Maintain:0",
-   "ai_use_policy:Maintain:0"
+   "ai_gateway:Maintain:0"
   ]
  },
  "ungrounded_qa": {
@@ -1845,8 +1845,8 @@
   "potential": "Critical",
   "findings": [
    "deepfake_abuse:open:20:20",
-   "harmful_content:open:15:15",
    "missing_provenance:open:6:6",
+   "harmful_content:unverified:15:15",
    "ip_regurgitation:unverified:12:12",
    "unbounded_consumption:unverified:12:12",
    "ai_config_drift:unverified:9:9",
@@ -1864,10 +1864,10 @@
   "paths": "5/4/1",
   "controls": [
    "provenance:Now:26",
+   "content_safety:Now:15",
    "logging:Now:15",
    "data_licensing:Now:12",
-   "rate_limits:Now:12",
-   "encryption:Now:8"
+   "rate_limits:Now:12"
   ]
  }
 }

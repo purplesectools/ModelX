@@ -1,5 +1,5 @@
 /* v3.1 features: conditional questions, relations and derived paths, control view, comparison,
- * evidence and remediation workflows, export consistency and storage/link tampering. */
+ * evidence workflow, export consistency and storage/link tampering. */
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -126,16 +126,6 @@ test("evidence never changes evaluation, and expires", () => {
   assert.ok(csv.includes('"<img onerror=x>"'), "CSV is data, escaped by the consumer");
 });
 
-test("remediation: extended fields, states and filters", () => {
-  const rem = RP.sanitizeRemediation(R, { direct_prompt_injection: { status: "risk_accepted", accepted_by: "CISO\nX", accepted_until: "2026-01-01", approval_notes: "ok", compensating: "WAF", description: "plan", closure_evidence: "PR 1", target: "2025-01-01" } });
-  const r = rem.direct_prompt_injection;
-  assert.equal(r.accepted_by, "CISO X");
-  const st = RP.remState(r, "2026-12-07");
-  assert.ok(st.accepted && st.acceptanceExpired && !st.overdue && !st.owner);
-  assert.ok(RP.remState({ target: "2026-01-01", status: "in_progress" }, "2026-12-07").overdue);
-  assert.ok(!RP.remState({ target: "2026-01-01", status: "fixed" }, "2026-12-07").overdue);
-});
-
 test("test results on paths are validated", () => {
   const t = RP.sanitizeTests(R, { hijack_to_exfiltration: { status: "exploited", date: "2026-12-01" }, "p:direct_prompt_injection>unbounded_consumption": { status: "not_exploitable" },
     "p:nope>x": { status: "exploited" }, unknown_chain: { status: "exploited" }, persistent_hijack: { status: "pwned" } });
@@ -174,4 +164,28 @@ test("share-link tampering is rejected", async () => {
   // A plain link with junk answers loads nothing harmful
   const h = RP.readHash("#" + RP.encodePlain({ answers: { caps: ["llm", "<svg onload=x>"], __proto__: {} } }));
   assert.deepEqual(RP.sanitizeAnswers(R, h.data.answers), { caps: ["llm"] });
+});
+
+test("every risk that has controls can be confirmed: some control is asked wherever it fires (regression)", () => {
+  const caps = R.qById.caps.options.map((o) => o.value);
+  const probes = [];
+  for (const a of caps) { probes.push({ caps: [a] }); for (const b of caps) if (a < b) probes.push({ caps: [a, b] }); }
+  for (const c of CASES) probes.push(c.answers);
+  const fails = new Set();
+  for (const a of probes) for (const mode of ["quick", "thorough"]) for (const f of ev(a, { mode }).findings) {
+    if ((R.tById[f.id].controls || []).length && !f.controls.length) fails.add(`${f.id} (caps: ${[].concat(a.caps).join("+")}, ${mode})`);
+  }
+  assert.deepEqual([...fails].slice(0, 10), []);
+});
+
+test("choosing only a capability never produces a confirmed risk (regression: harness showed 1 High)", () => {
+  for (const o of R.qById.caps.options) for (const mode of ["quick", "thorough"]) {
+    const r = ev({ caps: [o.value] }, { mode });
+    const open = r.findings.filter((f) => f.status === "open");
+    // Only design-level threats (no control questions at all) may be confirmed from the capability alone.
+    for (const f of open) assert.ok(!(R.tById[f.id].controls || []).length, `${o.value}/${mode}: ${f.id} confirmed with nothing answered`);
+  }
+  const h = ev({ caps: ["harness"] });
+  assert.equal(h.overall, "None");
+  assert.ok(h.findings.find((f) => f.id === "unsafe_code_execution").controls.some((c) => c.q === "sandbox"));
 });

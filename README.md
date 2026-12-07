@@ -15,8 +15,7 @@ Free, deterministic threat modelling for **any AI or ML system**. Describe your 
 - **Compare versions:** save snapshots in the browser or load an earlier export, then see new, resolved and reopened findings, severity and control changes, chain changes and the change in risk.
 - **Evidence register:** references with type, status (supplied, reviewed, validated, rejected, expired) and dates. Evidence never changes a rating.
 - **Coverage:** assessment completeness by section; risk by lifecycle stage, component and attack vector; control effectiveness by type (preventive, detective, corrective).
-- **Remediation tracking:** owner, priority, target date, status, plan, compensating controls, risk acceptance (who, until when, notes), closure evidence; dashboard and filters (critical/high, unverified, open, overdue, no owner, accepted).
-- **Exports:** executive and technical reports (PDF via print, or Markdown), findings CSV with remediation columns, evidence CSV, comparison Markdown, versioned JSON.
+- **Exports:** executive and technical reports (PDF via print, or Markdown), findings CSV, evidence CSV, comparison Markdown, versioned JSON.
 
 It covers LLM apps, RAG, agents, MCP, AI tooling and harnesses (coding agents, agent frameworks, eval and red-team harnesses), classical ML (classification, fraud, recommenders, computer vision, forecasting, NLP, graph ML, reinforcement learning), data labelling, LLM fine-tuning and preference tuning (RLHF/DPO), federated learning, AutoML, distillation, model conversion and quantization, release and rollback, failover and model retirement, generative media, file and media input, edge and on-device models, and the platform underneath: hosting, encryption, network, ML platform access, CI/CD, dependencies, service identities, logs and documentation.
 
@@ -79,11 +78,15 @@ Every report shows "Why this rating" with each factor.
 
 The same answers always give the same report, and every result traces back to a rule anyone can read and review. The trade-off is deliberate: the tool knows what its rules know. Unusual architectures get the nearest rules, not new reasoning. The community rule set is how coverage grows.
 
+## Fonts
+
+Inter and Plus Jakarta Sans are bundled under `site/fonts` (SIL Open Font License 1.1; licences included). No font or script is loaded from a third party.
+
 ## Develop
 
 ```bash
 npm install
-npm test        # validate rules, rebuild site/rules.js, run the quality gate (48 tests)
+npm test        # validate rules, rebuild site/rules.js, run the quality gate (50 tests)
 node scripts/metrics.js   # coverage counts and author-expectation agreement
 npm run serve   # optional local web server
 ```

@@ -15,9 +15,6 @@
   const STATUS_TXT = { missing: "Not in place", partial: "Partly in place", unknown: "Unknown", in_place: "In place" };
   const FINDING_STATUS = { open: "Confirmed open", unverified: "Unverified", mitigated: "Mitigated" };
   const CHAIN_STATUS = { confirmed: "Confirmed", potential: "Potential", blocked: "Blocked" };
-  const REM_PRIORITY = ["P1", "P2", "P3", "P4"];
-  const REM_STATUS = ["not_started", "in_progress", "fixed", "risk_accepted", "false_positive"];
-  const REM_STATUS_TXT = { not_started: "Not started", in_progress: "In progress", fixed: "Fixed (verify)", risk_accepted: "Risk accepted", false_positive: "Not applicable / false positive" };
   const LIMITS = { project: 120, owner: 80, notes: 1000, short: 500 };
   const DATE = /^\d{4}-\d{2}-\d{2}$/;
   const EV_TYPES = ["document", "screenshot", "test_output", "configuration", "ticket", "other"];
@@ -48,29 +45,6 @@
     return out;
   }
 
-  /** Remediation tracking: owner, priority, target date, status, notes per threat id. */
-  function sanitizeRemediation(R, rem) {
-    const out = {};
-    if (!rem || typeof rem !== "object" || Array.isArray(rem)) return out;
-    for (const [id, r] of Object.entries(rem)) {
-      if (!Object.prototype.hasOwnProperty.call(R.tById, id) || !r || typeof r !== "object") continue;
-      const x = {};
-      if (r.owner) x.owner = cleanText(r.owner, LIMITS.owner).replace(/[\r\n]/g, " ");
-      if (REM_PRIORITY.includes(r.priority)) x.priority = r.priority;
-      if (typeof r.target === "string" && /^\d{4}-\d{2}-\d{2}$/.test(r.target)) x.target = r.target;
-      if (REM_STATUS.includes(r.status)) x.status = r.status;
-      if (r.notes) x.notes = cleanText(r.notes, LIMITS.notes);
-      if (r.description) x.description = cleanText(r.description, LIMITS.notes);
-      if (r.compensating) x.compensating = cleanText(r.compensating, LIMITS.short);
-      if (r.accepted_by) x.accepted_by = oneLine(r.accepted_by, LIMITS.owner);
-      if (typeof r.accepted_until === "string" && DATE.test(r.accepted_until)) x.accepted_until = r.accepted_until;
-      if (r.approval_notes) x.approval_notes = cleanText(r.approval_notes, LIMITS.notes);
-      if (r.closure_evidence) x.closure_evidence = cleanText(r.closure_evidence, LIMITS.short);
-      if (Object.keys(x).length) out[id] = x;
-    }
-    return out;
-  }
-
   // ── Browser storage ──────────────────────────────────────────────────────
   /** Every key this app uses. LEGACY lists earlier versions' assessment keys, read once for migration. */
   const STORAGE = { current: "atm.state.v3", snapshots: "atm.snapshots.v1", noStore: "atm.nostore", legacy: ["atm.state.v2"] };
@@ -89,17 +63,6 @@
   function setNoStore(storage, on) {
     if (on) { storage.setItem(STORAGE.noStore, "1"); return purgeAssessmentData(storage); }
     storage.removeItem(STORAGE.noStore); return [];
-  }
-
-  /** Remediation helpers for filters and dashboards. */
-  function remState(r, now) {
-    const d = now || today();
-    const x = r || {};
-    return {
-      owner: !!x.owner, open: !x.status || ["not_started", "in_progress"].includes(x.status),
-      overdue: !!x.target && x.target < d && !["fixed", "risk_accepted", "false_positive"].includes(x.status || ""),
-      accepted: x.status === "risk_accepted", acceptanceExpired: x.status === "risk_accepted" && !!x.accepted_until && x.accepted_until < d,
-    };
   }
 
   /** Evidence records: references and notes only. Evidence never changes a control's answer. */
@@ -154,7 +117,7 @@
       out.push({
         id: s.id, label: oneLine(s.label || "", 80), date: typeof s.date === "string" ? s.date.slice(0, 25) : "",
         rulesVersion: oneLine(s.rulesVersion || "", 20), mode: s.mode === "thorough" ? "thorough" : "quick",
-        project: oneLine(s.project || "", LIMITS.project), answers, remediation: sanitizeRemediation(R, s.remediation),
+        project: oneLine(s.project || "", LIMITS.project), answers,
         recorded: { overall: oneLine(rec.overall || "", 12), open: Number(rec.open) || 0, unverified: Number(rec.unverified) || 0, residual: Number(rec.residual) || 0, completeness: Number(rec.completeness) || 0,
           statuses: rec.statuses && typeof rec.statuses === "object" ? Object.fromEntries(Object.entries(rec.statuses).filter(([k, v]) => has(R.tById, k) && ["open", "unverified", "mitigated"].includes(v))) : {} },
       });
@@ -164,7 +127,7 @@
   function makeSnapshot(res, meta, id) {
     return {
       id, label: meta.label || "", date: meta.date || new Date().toISOString(), rulesVersion: res.rulesVersion, mode: res.mode, project: meta.project || "",
-      answers: res.answers, remediation: meta.remediation || {},
+      answers: res.answers,
       recorded: { overall: res.overall, open: res.findings.filter((f) => f.status === "open").length, unverified: res.findings.filter((f) => f.status === "unverified").length,
         residual: res.riskTotals.residual, completeness: res.completeness.percent, statuses: Object.fromEntries(res.findings.map((f) => [f.id, f.status])) },
     };
@@ -234,15 +197,14 @@
   }
   const ATMtext = (v) => (v && typeof v === "object" ? v.sec || v.ai : String(v || ""));
 
-  /** Parse a saved answers / result file. Returns { project, answers, remediation } or throws. */
+  /** Parse a saved answers / result file. Returns { project, answers, evidence, tests } or throws. */
   function parseSaved(R, txt) {
     if (typeof txt !== "string" || txt.length > 2000000) throw new Error("File too large");
     const d = JSON.parse(txt);
     if (!d || typeof d !== "object") throw new Error("Not an answers file");
     const answers = sanitizeAnswers(R, d.answers);
     if (!Object.keys(answers).length) throw new Error("No recognised answers");
-    return { project: cleanText(d.project || "", LIMITS.project).replace(/[\r\n]/g, " "), answers, remediation: sanitizeRemediation(R, d.remediation),
-      evidence: sanitizeEvidence(R, d.evidence), tests: sanitizeTests(R, d.tests), rulesVersion: oneLine((d.tool && d.tool.rules) || d.rulesVersion || "", 20) };
+    return { project: cleanText(d.project || "", LIMITS.project).replace(/[\r\n]/g, " "), answers, evidence: sanitizeEvidence(R, d.evidence), tests: sanitizeTests(R, d.tests), rulesVersion: oneLine((d.tool && d.tool.rules) || d.rulesVersion || "", 20) };
   }
 
   // ── Share links ──────────────────────────────────────────────────────────
@@ -297,8 +259,7 @@
   // ── Exports ──────────────────────────────────────────────────────────────
   const fwLines = (R, maps) => Object.entries(maps || {}).map(([fw, ids]) => `${FW_SHORT[fw] || fw}: ${ids.map((i) => `${i}${(R.frameworks[fw] && R.frameworks[fw].items && R.frameworks[fw].items[i] && R.frameworks[fw].items[i] !== i) ? " " + R.frameworks[fw].items[i] : ""}`).join(", ")}`);
   const titleOf = (res, id) => { const f = res.findings.find((x) => x.id === id); return f ? f.title : id; };
-  const remLine = (r) => r ? [r.status && REM_STATUS_TXT[r.status], r.priority, r.owner && "owner " + r.owner, r.target && "due " + r.target].filter(Boolean).join(" · ") : "";
-
+  
   const ansText = (R, qid, v) => {
     const q = R.qById[qid]; if (!q || v === undefined) return "";
     return [].concat(v).map((x) => { const o = q.options.find((y) => y.value === x); return o ? (o.short || ATMtext(o.label)) : x; }).join(", ");
@@ -312,7 +273,7 @@
   }
 
   function executiveMarkdown(R, res, meta) {
-    const m = meta || {}, rem = m.remediation || {};
+    const m = meta || {};
     const L = [];
     const date = m.date || new Date().toISOString().slice(0, 10);
     const open = res.findings.filter((f) => f.status === "open"), unv = res.findings.filter((f) => f.status === "unverified");
@@ -342,13 +303,8 @@
       ...res.breakdown.lifecycle.map((b) => `| ${b.key.replace(/_/g, " ")} | ${b.open} | ${b.unverified} | ${b.inherent} | ${b.residual} |`), "");
     const road = (res.controls || []).filter((c) => c.exposes.length);
     if (road.length) {
-      L.push("## Remediation roadmap", "", "| When | Control | Risks it addresses | Owner | Target |", "|---|---|---|---|---|");
-      for (const c of road.slice(0, 12)) {
-        const rs = c.exposes.map((id) => rem[id]).filter(Boolean);
-        const owner = [...new Set(rs.map((r) => r.owner).filter(Boolean))].join(", ") || "unassigned";
-        const target = rs.map((r) => r.target).filter(Boolean).sort()[0] || "—";
-        L.push(`| ${c.priority} | ${c.fix} | ${c.exposes.length} | ${owner} | ${target} |`);
-      }
+      L.push("## Fix roadmap", "", "| When | Control | Type | Risks it addresses | Components |", "|---|---|---|---|---|");
+      for (const c of road.slice(0, 12)) L.push(`| ${c.priority} | ${c.fix} | ${c.controlType} | ${c.exposes.length} | ${c.components.length} |`);
       L.push("");
     }
     if (res.compliance.length) {
@@ -362,7 +318,7 @@
 
   function toMarkdown(R, res, meta) {
     if (meta && meta.mode === "executive") return executiveMarkdown(R, res, meta);
-    const m = meta || {}, rem = m.remediation || {};
+    const m = meta || {};
     const L = [];
     const date = m.date || new Date().toISOString().slice(0, 10);
     L.push(`# Threat model${m.project ? " — " + m.project : ""}`, "");
@@ -416,15 +372,6 @@
       const tag = f.status === "mitigated" ? "Mitigated" : f.status === "unverified" ? `Unverified · ${f.severity}` : f.severity;
       L.push(`### [${tag}] ${f.title}`, "");
       L.push(`Residual ${f.score}/25 (likelihood ${f.likelihood} × impact ${f.impact}) · inherent ${f.inherent.score}/25 · ${f.confidence} confidence · ${AREA[f.area]} · lifecycle: ${f.lifecycle} · component: ${f.component} · vector: ${f.vector} · goal: ${f.goalLabel}`, "");
-      if (rem[f.id]) {
-        const r = rem[f.id];
-        L.push(`Remediation: ${remLine(r)}${r.notes ? ` — ${r.notes}` : ""}`);
-        if (r.description) L.push(`- Plan: ${r.description}`);
-        if (r.compensating) L.push(`- Compensating controls: ${r.compensating}`);
-        if (r.status === "risk_accepted") L.push(`- Residual risk accepted by ${r.accepted_by || "(not recorded)"}${r.accepted_until ? ` until ${r.accepted_until}` : ""}${r.approval_notes ? `: ${r.approval_notes}` : ""}`);
-        if (r.closure_evidence) L.push(`- Closure evidence: ${r.closure_evidence}`);
-        L.push("");
-      }
       const ev = (m.evidence || []).filter((e) => e.finding === f.id || f.controls.some((c) => c.q === e.control));
       if (ev.length) L.push("**Evidence on record** (references only; not independently verified)", "", ...ev.map((e) => `- ${EV_STATUS_TXT[evidenceStatus(e)]}: ${e.ref || e.description} (${e.type}, control: ${e.control})`), "");
       L.push(f.story, "");
@@ -470,13 +417,10 @@
     "area", "lifecycle", "component", "vector", "attacker_goal", "missing_controls", "unknown_controls", "controls_in_place", "evidence_to_request",
     "quick_win", "fix", "test_tools", "test_steps", "pass_criteria", "related_findings", "chains",
     "owasp_llm", "owasp_ml", "owasp_agentic", "owasp_mcp", "mitre_atlas", "nist_ai_rmf", "nist_ai_600_1",
-    "remediation_owner", "remediation_priority", "remediation_target_date", "remediation_status", "remediation_notes",
-    "remediation_description", "compensating_controls", "risk_accepted_by", "risk_accepted_until", "approval_notes", "closure_evidence", "evidence_on_record"];
+    "evidence_on_record"];
   function toCSV(R, res, meta) {
-    const rem = (meta && meta.remediation) || {};
     const chainsOf = (id) => res.chains.filter((c) => c.steps.some((s) => s.findings.includes(id))).map((c) => `${c.id} (${c.status})`).join("; ");
     const rows = res.findings.map((f) => {
-      const r = rem[f.id] || {};
       return [f.id, f.title, f.status, f.severity, f.score, f.likelihood, f.impact, f.inherent.score, f.inherent.severity, f.confidence,
         AREA[f.area], f.lifecycle, f.component, f.vector, f.goalLabel,
         f.controls.filter((c) => c.status === "missing" || c.status === "partial").map((c) => c.fix).join("; "),
@@ -486,8 +430,6 @@
         f.quickWin, f.fix, f.test.tools, f.test.steps.join(" | "), f.test.pass, f.related.join(" "), chainsOf(f.id),
         (f.maps.owasp_llm || []).join(" "), (f.maps.owasp_ml || []).join(" "), (f.maps.owasp_asi || []).join(" "), (f.maps.owasp_mcp || []).join(" "),
         (f.maps.atlas || []).join(" "), (f.maps.nist_ai_rmf || []).join("; "), (f.maps.nist_genai || []).join("; "),
-        r.owner, r.priority, r.target, r.status && REM_STATUS_TXT[r.status], r.notes,
-        r.description, r.compensating, r.accepted_by, r.accepted_until, r.approval_notes, r.closure_evidence,
         ((meta && meta.evidence) || []).filter((e) => e.finding === f.id || f.controls.some((c) => c.q === e.control)).map((e) => `${e.id}:${evidenceStatus(e)}`).join(" ")];
     });
     return [CSV_COLUMNS, ...rows].map((r) => r.map(csvCell).join(",")).join("\r\n");
@@ -501,7 +443,7 @@
       tool: { name: "ModelX", engine: res.engine, rules: m.rulesVersion || "" },
       frameworks: Object.fromEntries(Object.entries(R.frameworks).map(([k, v]) => [k, { label: v.label, version: v.version, status: v.status || "", mapped_on: v.mapped_on || "" }])),
       project: m.project || "", mode: res.mode, persona: res.persona,
-      answers: res.answers, remediation: m.remediation || {}, evidence: m.evidence || [], tests: m.tests || {},
+      answers: res.answers, evidence: m.evidence || [], tests: m.tests || {},
       result: {
         overall: res.overall, potential_overall: res.potentialOverall, inherent_overall: res.inherentOverall,
         counts: res.counts, unverified_counts: res.unverifiedCounts, risk_totals: res.riskTotals,
@@ -515,12 +457,12 @@
   }
 
   return {
-    escapeHTML, cleanText, sanitizeAnswers, sanitizeRemediation, parseSaved,
+    escapeHTML, cleanText, sanitizeAnswers, parseSaved,
     encodePlain, encodeEncrypted, readHash, decrypt, b64urlEncode, b64urlDecode,
     toMarkdown, toCSV, toJSON, CSV_COLUMNS, RESULT_SCHEMA_VERSION,
     STORAGE, purgeAssessmentData, setNoStore,
-    remState, sanitizeEvidence, evidenceStatus, sanitizeTests, sanitizeSnapshots, makeSnapshot, compare, comparisonMarkdown, evidenceCSV, EV_COLUMNS,
+    sanitizeEvidence, evidenceStatus, sanitizeTests, sanitizeSnapshots, makeSnapshot, compare, comparisonMarkdown, evidenceCSV, EV_COLUMNS,
     EV_TYPES, EV_STATUS, EV_STATUS_TXT, TEST_STATUS, TEST_STATUS_TXT,
-    FW_SHORT, AREA, PERSONA, STATUS_TXT, FINDING_STATUS, CHAIN_STATUS, REM_PRIORITY, REM_STATUS, REM_STATUS_TXT, PBKDF2_ITERATIONS,
+    FW_SHORT, AREA, PERSONA, STATUS_TXT, FINDING_STATUS, CHAIN_STATUS, PBKDF2_ITERATIONS,
   };
 });

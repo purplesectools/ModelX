@@ -15,11 +15,14 @@ async def main():
         await page.goto(URL); await page.evaluate(f"localStorage.clear(); localStorage.setItem('atm.state.v2', {json.dumps(V2)})"); await page.reload()
         if await page.input_value("#projName") != "Old v2 project": fails.append("v2 not migrated")
         # 2. turn on no-storage: nothing may remain, including v2
-        await page.locator('input[data-act="nostore"]').check(); await page.wait_for_timeout(200)
+        await page.get_by_role("button", name="Save, open or share…").click()
+        await page.locator('input[data-act="keep-local"]').uncheck(); await page.wait_for_timeout(200)
+        await page.get_by_role("button", name="Done").click()
         left = await page.evaluate(keys)
         if left: fails.append(f"after enabling no-storage, left: {left}")
         # 3. keep using the app: still nothing written
-        await page.select_option("#exPick", "support_chatbot"); await page.get_by_role("button", name="Load example").click(); await page.wait_for_timeout(200)
+        await page.select_option("#exPick", "support_chatbot")
+        await page.get_by_role("button", name="Replace with example").click(); await page.wait_for_timeout(200)
         left = await page.evaluate(keys)
         if left: fails.append(f"after editing in no-storage mode, left: {left}")
         # 4. v2 data written again (e.g. an old cached tab), then reload: purged at startup and not migrated

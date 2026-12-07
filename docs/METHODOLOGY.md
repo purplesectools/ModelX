@@ -107,7 +107,7 @@ priority = min(step likelihood) × min(5, max(step impact) + 1)
 
 This ranks paths for remediation and test planning. It is not a likelihood of attack and isn't calibrated against incident data.
 
-## 5. Controls, evidence and remediation
+## 5. Controls and evidence
 
 **Control view**, for each applicable control:
 - risks it protects and risks still exposed without it
@@ -121,10 +121,9 @@ Controls are ranked Now (top 5), Next (top 12) and Later.
 - **Statuses:** supplied → reviewed → validated, or rejected. A record becomes **expired** once its expiry date passes.
 - **"Validated" is a human reviewer's claim.** The tool never inspects evidence and never changes an answer or a score because of it.
 
-**Remediation** fields (owner, priority, target date, status, plan, compensating controls, risk acceptance, closure evidence) are tracking data. They also never change a score. To reflect a fix, update the control answer.
 
 ## 6. Comparison
 
-**Snapshots** store answers, remediation, rules version and the statuses recorded at save time. To compare, both sides are re-evaluated with the **current** rules, so differences come from answer changes, not rule changes. The rules version each snapshot was recorded with is shown.
+**Snapshots** store answers, rules version and the statuses recorded at save time. To compare, both sides are re-evaluated with the **current** rules, so differences come from answer changes, not rule changes. The rules version each snapshot was recorded with is shown.
 
 **Reopened** = live now, not live in the baseline, but open in an earlier snapshot (or mitigated in the baseline).

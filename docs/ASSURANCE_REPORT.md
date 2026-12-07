@@ -17,7 +17,7 @@
 | Reports and visualisations (§8) | Implemented | Executive and technical reports. Visuals: lifecycle, component, vector, control effectiveness, completeness, graph, matrix. A business-criticality chart was omitted because one assessment has one value |
 | Version comparison (§9) | Implemented, browser-local | Limits: up to 30 snapshots, per browser, lost if storage is cleared, not kept in no-storage mode |
 | Evidence (§10) | Implemented as references | No file storage. "Validated" is a reviewer's statement, not a verification |
-| Remediation (§11) | Implemented | Single user; approvals are recorded notes, not a workflow with sign-off identities |
+| Remediation (§11) | Removed by product decision | ModelX models threats; tracking fixes belongs in the team's ticketing tool. Findings export to CSV/JSON for that |
 | Security hardening (§12) | Implemented and tested | See SECURITY.md for limits: storage isn't encrypted, passphrase strength, link history |
 | Detection metrics (§13) | Partially implemented, by design | Precision and recall are only meaningful against author labels; real-world accuracy can't be measured without labelled real systems |
 | Git (§17, item 11) | Not done | That item was cut off in the specification, and the project isn't a git repository here. A suggested commit message is below |
@@ -37,7 +37,7 @@
 
 ## v3.1 test results
 
-- `npm test`: **48 / 48 passing** (includes the no-storage regression for legacy v2 data). `tests/browser-nostore.py`: PASS.
+- `npm test`: **50 / 50 passing** (includes the no-storage regression for legacy v2 data). `tests/browser-nostore.py`: PASS.
 - `node scripts/metrics.js`:
   - 86/86 threats and 20/20 chains confirmed in some scenario; all 21 relations exercised.
   - Detection against author labels: TP 80, FN 0, FP 0, TN 17, plus **660 unlabelled findings that were not judged**.
@@ -58,7 +58,6 @@
 - Priority remains a heuristic. Confidence is a share of known answers, not a statistical confidence.
 - `app.js` is now about 780 lines of HTML-string rendering and has no UI unit tests. Splitting it into components is the main debt.
 - Snapshots and evidence share browser storage limits (about 5 MB per origin). The app warns when a save fails.
-- Remediation approvals aren't tied to identities; this is a single-user local tool.
 
 Suggested commit message:
 
@@ -66,7 +65,7 @@ Suggested commit message:
 v3.1: attack-path derivation, controls view, comparison, evidence, v2 migration
 
 - relations.yaml with 21 typed relations; derived alternative paths from live findings
-- controls view and threat-to-control matrix; remediation dashboard and filters
+- controls view and threat-to-control matrix
 - browser-local snapshots and comparison; evidence register (never changes ratings)
 - 6 consolidated threats, 10 questions, base-value rationale on every threat
 - executive and technical reports; JSON schema 1.1
