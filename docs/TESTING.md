@@ -10,7 +10,7 @@ node scripts/metrics.js       # coverage and agreement with author labels
 |---|---|
 | `tests/rules.test.js` | Rules validate; every threat and chain fires; every question changes the report; a hardened system has no open risks; ML projects never see LLM questions; Quick vs Thorough; determinism |
 | `tests/scenarios.test.js` | 42 scenarios with author expectations; per-threat positive/negative; unknown → unverified; per-chain confirmed/potential/blocked; no double counting; inherent ≥ residual; five compliance states; Quick/Thorough consistency; golden snapshot |
-| `tests/features.test.js` | Every conditional question shown and hidden somewhere; hidden answers ignored; every relation exercised; derived paths use live findings only and disappear when a step is fixed; control-view arithmetic; fixing the top control lowers risk; comparison (resolved / new / reopened / control changes); evidence never changes results and expires; test-result validation; snapshot tampering; export consistency; share-link tampering |
+| `tests/features.test.js` | Every conditional question shown and hidden somewhere; hidden answers ignored; every relation exercised; derived paths use live findings only and disappear when a step is fixed; control-view arithmetic; fixing the top control lowers risk; comparison (resolved / new / reopened / control changes); test-result validation; snapshot tampering; export consistency; share-link tampering |
 | `tests/report.test.js` | No-storage mode removes every assessment key, including legacy v2 data; app wiring uses the shared purge; CSV columns and formula neutralising; versioned JSON; Markdown completeness; import sanitising; HTML escaping; plain and encrypted links; malformed links; CSP and no network APIs |
 
 ## Scenarios

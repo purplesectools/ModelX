@@ -16,10 +16,10 @@ test("CSV has the documented columns, one row per finding, and neutralises formu
   const lines = csv.split("\r\n");
   assert.equal(lines.length, res.findings.length + 1);
   assert.equal(lines[0], RP.CSV_COLUMNS.map((c) => `"${c}"`).join(","));
-  for (const col of ["status", "inherent_score", "lifecycle", "component", "vector", "evidence_to_request", "nist_ai_600_1", "evidence_on_record"]) assert.ok(RP.CSV_COLUMNS.includes(col), col);
+  for (const col of ["status", "inherent_score", "lifecycle", "component", "vector", "evidence_to_request", "nist_ai_600_1"]) assert.ok(RP.CSV_COLUMNS.includes(col), col);
   assert.ok(!RP.CSV_COLUMNS.some((c) => c.startsWith("remediation")), "no remediation tracking columns");
-  const ev = RP.evidenceCSV(R, RP.sanitizeEvidence(R, [{ id: "ev-form1", control: "logging", ref: "=HYPERLINK(\"http://x\")" }]));
-  assert.ok(ev.includes(`"'=HYPERLINK`), "formula should be prefixed with a quote");
+  for (const bad of ["=HYPERLINK(\"http://x\")", "+1", "-2", "@SUM(A1)"]) assert.ok(RP.csvCell(bad).startsWith(`"'`), bad);
+  assert.equal(RP.csvCell('a"b'), '"a""b"');
 });
 
 test("JSON export is versioned and carries the full result", () => {

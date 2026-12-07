@@ -33,7 +33,7 @@ browser:  index.html ─▶ engine.js   pure, deterministic: prepare · validate
 
 | Key | Contents |
 |---|---|
-| `atm.state.v3` | answers, evidence, test results, persona, mode, project |
+| `atm.state.v3` | answers, test results, persona, mode, project |
 | `atm.snapshots.v1` | up to 30 assessment snapshots |
 | `atm.nostore` | "don't keep answers on this device" flag |
 | `atm.state.v2` | v2 data; read once for migration. Kept as a fallback, but removed by "Start a new assessment" and by no-storage mode |

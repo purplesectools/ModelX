@@ -1,5 +1,5 @@
 /* v3.1 features: conditional questions, relations and derived paths, control view, comparison,
- * evidence workflow, export consistency and storage/link tampering. */
+ * export consistency and storage/link tampering. */
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -104,26 +104,6 @@ test("comparison: resolved, new, reopened, severity and control changes", () => 
   assert.ok(d3.newFindings.some((x) => x.id === "multimodal_injection"));
   const md = RP.comparisonMarkdown(d, { project: "x" });
   assert.ok(md.includes("Control status changes"));
-});
-
-test("evidence never changes evaluation, and expires", () => {
-  const a = byId.saas_agent.answers;
-  const list = RP.sanitizeEvidence(R, [
-    { id: "ev-abcd1", control: "logging", type: "document", ref: "SIEM link", status: "validated", added: "2026-01-01", expires: "2026-02-01" },
-    { id: "ev-abcd2", control: "not_a_control", ref: "x" },
-    { id: "bad id", control: "logging", ref: "x" },
-    { id: "ev-abcd3", control: "logging", type: "weird", status: "approved!", ref: "<img onerror=x>" },
-    { id: "ev-abcd4", control: "logging" },
-  ]);
-  assert.deepEqual(list.map((e) => e.id), ["ev-abcd1", "ev-abcd3"]);
-  assert.equal(list[1].type, "other"); assert.equal(list[1].status, "supplied");
-  assert.equal(RP.evidenceStatus(list[0], "2026-12-07"), "expired");
-  assert.equal(RP.evidenceStatus(list[0], "2026-01-15"), "validated");
-  // evaluate() has no evidence input: the same answers give the same result.
-  assert.deepEqual(JSON.stringify(ev(a)), JSON.stringify(ev(a)));
-  const csv = RP.evidenceCSV(R, list);
-  assert.equal(csv.split("\r\n").length, 3);
-  assert.ok(csv.includes('"<img onerror=x>"'), "CSV is data, escaped by the consumer");
 });
 
 test("test results on paths are validated", () => {

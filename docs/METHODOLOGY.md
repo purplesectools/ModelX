@@ -107,7 +107,7 @@ priority = min(step likelihood) × min(5, max(step impact) + 1)
 
 This ranks paths for remediation and test planning. It is not a likelihood of attack and isn't calibrated against incident data.
 
-## 5. Controls and evidence
+## 5. Controls
 
 **Control view**, for each applicable control:
 - risks it protects and risks still exposed without it
@@ -116,10 +116,6 @@ This ranks paths for remediation and test planning. It is not a likelihood of at
 - leverage: **high** = 3+ exposed risks across 2+ components
 
 Controls are ranked Now (top 5), Next (top 12) and Later.
-
-**Evidence** is a reference with a type, status and dates:
-- **Statuses:** supplied → reviewed → validated, or rejected. A record becomes **expired** once its expiry date passes.
-- **"Validated" is a human reviewer's claim.** The tool never inspects evidence and never changes an answer or a score because of it.
 
 
 ## 6. Comparison

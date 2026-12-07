@@ -16,7 +16,7 @@
   const LABEL = (k) => String(k || "").replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase()).replace(/\b(llm|api|ai|ml|rag|mcp)\b/gi, (w) => w.toUpperCase());
 
   // ── State ────────────────────────────────────────────────────────────────
-  const fresh = () => ({ answers: {}, evidence: [], tests: {}, step: 0, persona: "ai", mode: "quick", project: "", tab: "overview",
+  const fresh = () => ({ answers: {}, tests: {}, step: 0, persona: "ai", mode: "quick", project: "", tab: "overview",
     filters: { sev: "", area: "", status: "live", kind: "", lifecycle: "" }, showBlocked: true, graphChain: "", graphDerived: false, showAllPaths: false,
     compareWith: "", compareFile: null, openMs: null, modal: null });
   let S = fresh();
@@ -29,7 +29,7 @@
   let migratedFrom = "";
   const restore = (saved) => ({ ...fresh(), persona: saved.persona === "sec" ? "sec" : "ai", mode: saved.mode === "thorough" ? "thorough" : "quick",
     project: RP.cleanText(saved.project || "", 120).replace(/[\r\n]/g, " "), answers: RP.sanitizeAnswers(R, saved.answers),
-    evidence: RP.sanitizeEvidence(R, saved.evidence), tests: RP.sanitizeTests(R, saved.tests) });
+    tests: RP.sanitizeTests(R, saved.tests) });
   try {
     if (!noStore) {
       let saved = JSON.parse(localStorage.getItem(STORE) || "null");
@@ -43,7 +43,7 @@
   const save = () => {
     try {
       if (noStore) { RP.purgeAssessmentData(localStorage); return; }
-      localStorage.setItem(STORE, JSON.stringify({ answers: S.answers, evidence: S.evidence, tests: S.tests, persona: S.persona, mode: S.mode, project: S.project }));
+      localStorage.setItem(STORE, JSON.stringify({ answers: S.answers, tests: S.tests, persona: S.persona, mode: S.mode, project: S.project }));
       localStorage.setItem(SNAPS, JSON.stringify(snaps));
     } catch (e) { toast("Couldn't save in this browser (storage full or blocked). Download your answers to keep them."); }
   };
@@ -51,7 +51,7 @@
   const sanitize = (a) => RP.sanitizeAnswers(R, a);
   const loadPayload = (data) => {
     S = { ...fresh(), persona: S.persona, mode: S.mode, answers: sanitize(data && data.answers), project: RP.cleanText((data && data.project) || "", 120).replace(/[\r\n]/g, " "),
-      evidence: RP.sanitizeEvidence(R, data && data.evidence), tests: RP.sanitizeTests(R, data && data.tests) };
+      tests: RP.sanitizeTests(R, data && data.tests) };
   };
 
   // Shared links: #a= (plain, readable by anyone with the link) or #e= (passphrase-encrypted).
@@ -220,7 +220,7 @@
     const path = `<h5>Attack path</h5><ol class="path">${f.path.map((p) => `<li>${E(p.step)}${p.control ? `<br>${ctlChip(p.control)}` : ""}</li>`).join("")}</ol>`;
     const conseq = `<h5>What the attacker gets</h5><div class="consequence">${E(f.consequence)}</div>`;
     const fix = `<h5>${S.persona === "ai" ? "How to fix" : "Mitigation"}</h5><p>${E(f.fix)}</p><div class="qw"><b>Quick win:</b> ${E(f.quickWin)}</div>`;
-    const unv = f.status === "unverified" ? `<div class="banner warn" style="margin:12px 0 0">Unverified: this depends on control${f.unknown.length === 1 ? "" : "s"} you haven't confirmed — ${f.unknown.map((c) => E(c.fix)).join("; ")}. Confirm ${f.unknown.length === 1 ? "it" : "them"} to settle the rating.</div>` : "";
+    const unv = f.status === "unverified" ? `<div style="margin-top:12px">${settlePanel(f.unknown.map((c) => c.q), "Confirm to settle this risk", "Your answer decides whether this risk is confirmed or covered.")}</div>` : "";
     const ev = f.status !== "mitigated" && f.evidence.length ? `<h5>Evidence to request</h5><ul class="evl">${f.controls.filter((c) => c.status !== "in_place" && c.evidence).map((c) => `<li>${E(c.evidence)} <span class="sub">(${E(c.controlType)})</span></li>`).join("")}</ul>` : "";
     const envEv = S.persona === "sec" && res.evidence.length ? `<details style="margin-top:8px"><summary class="toggle">Where to collect evidence in your platform</summary><ul>${res.evidence.map((e) => `<li>${E(e)}</li>`).join("")}</ul></details>` : "";
     const test = S.persona === "sec"
@@ -238,7 +238,7 @@
       ${S.persona === "sec" ? `<div class="sub" style="margin:4px 0 0">${E(LABEL(f.component))} · via ${E(LABEL(f.vector).toLowerCase())}</div>` : ""}
       <details><summary>Why this rating</summary><ul>${f.reasons.map((r) => `<li>${E(r)}</li>`).join("")}</ul></details></div>
       <div style="margin-top:12px">${fwTags(f.maps)}</div>`;
-    return `<details class="finding ${f.status}" ${open ? "open" : ""}>${head}<div class="fbody"><div>${left}</div><div>${right}</div></div></details>`;
+    return `<details class="finding ${f.status}" data-id="${E(f.id)}" ${open || S.openFinding === f.id ? "open" : ""}>${head}<div class="fbody"><div>${left}</div><div>${right}</div></div></details>`;
   }
   function chainCard(c) {
     const isBlk = c.status === "blocked";
@@ -350,14 +350,23 @@
       ${evidence}
       ${open.length ? `<div class="h4">Highest confirmed risks</div>${open.slice(0, 5).map((f) => findingCard(f)).join("")}` : ""}`;
   }
+  function settlePanel(qids, title, note) {
+    const qs = [...new Set(qids)].map((id) => R.qById[id]).filter(Boolean);
+    if (!qs.length) return "";
+    let n = 0;
+    return `<div class="card qcard settle"><div class="settle-h"><div><div class="settle-t">${E(title)}</div><div class="sub" style="margin:2px 0 0">${E(note)}</div></div></div><div class="qlist">${qs.map((q) => field(q, ++n)).join("")}</div></div>`;
+  }
   function risksTab() {
     const F = S.filters;
+    const unvAll = res.findings.filter((f) => f.status === "unverified");
     const opt = (v, l, cur) => `<option value="${E(v)}" ${cur === v ? "selected" : ""}>${E(l)}</option>`;
     const areas = [...new Set(res.findings.map((f) => f.area))];
     const lcs = [...new Set(res.findings.map((f) => f.lifecycle))];
     const st = (f) => F.status === "all" || (F.status === "live" ? f.status !== "mitigated" : f.status === F.status);
     const shown = res.findings.filter((f) => (!F.sev || f.severity === F.sev) && (!F.area || f.area === F.area) && (!F.kind || f.kind === F.kind) && (!F.lifecycle || f.lifecycle === F.lifecycle) && st(f));
-    return `<div class="filters">
+    const settle = unvAll.length ? settlePanel(res.toVerify.slice(0, 6).map((v) => v.q), `${unvAll.length} risk${unvAll.length === 1 ? " needs" : "s need"} confirming`,
+      `Answer ${Math.min(6, res.toVerify.length)} question${Math.min(6, res.toVerify.length) === 1 ? "" : "s"} below to settle them. The rest of the report updates as you click.`) : "";
+    return `${settle}<div class="filters">
       <div><label class="label-sm">Status</label><select class="select" data-filter="status">${opt("live", "Confirmed and unverified", F.status)}${opt("open", "Confirmed open only", F.status)}${opt("unverified", "Unverified only", F.status)}${opt("mitigated", "Mitigated by your controls", F.status)}${opt("all", "Everything", F.status)}</select></div>
       <div><label class="label-sm">Severity</label><select class="select" data-filter="sev">${opt("", "All severities", F.sev)}${SEVS.map((s) => opt(s, s, F.sev)).join("")}</select></div>
       <div><label class="label-sm">Area</label><select class="select" data-filter="area">${opt("", "All areas", F.area)}${areas.map((a) => opt(a, AREA[a], F.area)).join("")}</select></div>
@@ -413,21 +422,34 @@
       ${svg ? `<div class="graph-wrap">${svg}</div>` : '<div class="empty">No attack paths with your current answers.</div>'}
       ${pick ? chainCard(pick) : ""}`;
   }
-  function quickWinsTab() {
-    const live = res.findings.filter((f) => f.status !== "mitigated");
-    if (!live.length) return '<div class="empty">No open or unverified risks.</div>';
-    return `<div class="sub">Low-effort first steps for each risk, highest first. They reduce exposure quickly; the full mitigation is in each finding.</div>
-      <table class="tbl"><thead><tr><th>Severity</th><th>Quick win</th><th>For</th></tr></thead><tbody>${live.map((f) => `<tr><td>${statusBadge(f)}</td><td>${E(f.quickWin)}</td><td>${E(f.title)}</td></tr>`).join("")}</tbody></table>`;
-  }
-  const COV_TXT = { open: "Open", unverified: "Unverified", mitigated: "Mitigated", not_applicable: "Not applicable here", not_mapped: "Not covered by these rules" };
+  const COV_TXT = { open: "Triggered — confirmed gap", unverified: "Triggered — needs confirming", mitigated: "Triggered — covered by your controls", not_applicable: "Not triggered for this system", not_mapped: "Not covered by these rules yet" };
   function frameworksTab() {
-    return `<div class="sub">Each item is open, unverified, mitigated, not applicable to this system, or not covered by the current rule set (shown so gaps in the tool are visible). Only frameworks that apply to this system are shown; ATLAS shows only techniques relevant to it.</div>` +
-      Object.entries(res.coverage).map(([fw, d]) => {
-        const items = Object.entries(d.items);
-        const n = (st) => items.filter(([, it]) => it.status === st).length;
-        return `<div style="display:flex;justify-content:space-between;align-items:baseline;margin-top:10px;gap:12px;flex-wrap:wrap"><div style="font-weight:650">${E(d.label)} <span class="sub">(${E(d.version)}${d.status ? " · " + E(d.status) : ""}${d.mappedOn ? " · mapped " + E(d.mappedOn) : ""})</span></div><div class="sub" style="margin:0">${n("open")} open · ${n("unverified")} unverified · ${n("mitigated")} mitigated · ${n("not_applicable")} n/a${n("not_mapped") ? ` · ${n("not_mapped")} not covered` : ""}</div></div>
-          <div class="cov">${items.map(([id, it]) => `<div class="${it.status}"><b>${E(id)}</b> ${id !== it.name ? E(it.name) : ""}${it.previous ? ` <span class="sub">· was ${E(it.previous)}</span>` : ""}<div class="m">${E(COV_TXT[it.status])}${it.findings.length ? ` · ${it.findings.length} finding(s)` : ""}${it.chains.length ? ` · ${it.chains.length} chain(s)` : ""}</div></div>`).join("")}</div>`;
-      }).join("") + `<div class="legend"><span><i style="background:#d92d20"></i>open</span><span><i style="background:#f79009"></i>unverified</span><span><i style="background:#079455"></i>mitigated</span><span><i style="background:#d0d5dd"></i>not applicable</span><span><i style="background:#7a5af8"></i>not covered by these rules</span></div>`;
+    const order = ["open", "unverified", "mitigated", "not_applicable", "not_mapped"];
+    const fws = Object.entries(res.coverage);
+    const sel = fws.find(([k]) => k === S.fw) ? S.fw : (fws[0] || [""])[0];
+    const pills = fws.map(([k, d]) => {
+      const it = Object.values(d.items); const hit = it.filter((x) => ["open", "unverified", "mitigated"].includes(x.status)).length;
+      return `<button class="fw-pill ${k === sel ? "on" : ""}" data-act="fw" data-k="${E(k)}">${E(FW_SHORT[k] || d.label)}<span class="cnt">${hit}/${it.length}</span></button>`;
+    }).join("");
+    const d = res.coverage[sel]; if (!d) return '<div class="empty">No framework applies yet.</div>';
+    const items = Object.entries(d.items);
+    const groups = order.map((st) => [st, items.filter(([, it]) => it.status === st)]).filter(([, xs]) => xs.length);
+    const tile = (id, it) => {
+      const fs = it.findings.map((fid) => res.findings.find((f) => f.id === fid)).filter(Boolean);
+      return `<div class="fw-item ${it.status}"><div class="fw-h"><span class="fw-id">${E(id)}</span><span class="fw-n">${id !== it.name ? E(it.name) : ""}</span></div>
+        ${fs.length ? `<div class="fw-f">${fs.map((f) => `<button class="fw-link" data-act="open-finding" data-id="${E(f.id)}">${statusBadge(f)} ${E(f.title)}</button>`).join("")}</div>` : ""}
+        ${it.chains.length ? `<div class="sub" style="margin:6px 0 0">In ${it.chains.length} attack chain${it.chains.length === 1 ? "" : "s"}</div>` : ""}${it.previous ? `<div class="sub" style="margin:4px 0 0">2025 ID: ${E(it.previous)}</div>` : ""}</div>`;
+    };
+    const tally = order.map((st) => [st, items.filter(([, it]) => it.status === st).length]).filter(([, n]) => n);
+    return `<div class="fw-pills">${pills}</div>
+      <div class="card fw-head"><div><div class="fw-title">${E(d.label)}</div><div class="sub" style="margin:2px 0 0">${E(d.version)}${d.status ? " · " + E(d.status) : ""}${d.mappedOn ? " · mapped " + E(d.mappedOn) : ""}</div></div>
+        <div class="fw-tally">${tally.map(([st, n]) => `<span class="ft ${st}"><b>${n}</b> ${E(COV_TXT[st].replace("Triggered — ", "").replace(" for this system", "").replace(" by these rules yet", ""))}</span>`).join("")}</div></div>
+      ${groups.map(([st, xs]) => {
+        const collapsed = st === "not_applicable" || st === "not_mapped";
+        const inner = `<div class="fw-grid">${xs.map(([id, it]) => tile(id, it)).join("")}</div>`;
+        return collapsed ? `<details class="fw-group"><summary class="toggle">${E(COV_TXT[st])} (${xs.length})</summary>${inner}</details>`
+          : `<div class="fw-gh ${st}"><span class="dot"></span>${E(COV_TXT[st])} <span class="sub" style="margin:0">(${xs.length})</span></div>${inner}`;
+      }).join("")}`;
   }
   const listFew = (ids, n) => ids.slice(0, n || 4).map((x) => E(findTitle(x))).join("; ") + (ids.length > (n || 4) ? ` <span class="sub">and ${ids.length - (n || 4)} more</span>` : "");
   const STATE_CLS = { gaps: "dotr", not_assessed: "dotw", no_gaps_found: "doto-ok", not_mapped: "dotm", not_applicable: "doto" };
@@ -464,6 +486,11 @@
   }
   const STATUS_CLS = { in_place: "ok", partial: "Medium", missing: "Critical", unknown: "Low" };
   function controlsTab() {
+    const live = res.findings.filter((f) => f.status !== "mitigated");
+    const qw = live.length ? `<div class="h4" style="margin-top:0">Quick wins</div><div class="sub">Low-effort first steps, highest risk first. The full fix is in each finding.</div>
+      <div class="qw-grid">${live.slice(0, 8).map((f) => `<div class="qw-card">${statusBadge(f)}<div class="qw-t">${E(f.quickWin)}</div><div class="sub" style="margin:0">${E(f.title)}</div></div>`).join("")}</div>
+      ${live.length > 8 ? `<details><summary class="toggle">All ${live.length} quick wins</summary><table class="tbl"><tbody>${live.slice(8).map((f) => `<tr><td>${statusBadge(f)}</td><td>${E(f.quickWin)}</td><td>${E(f.title)}</td></tr>`).join("")}</tbody></table></details>` : ""}
+      <div class="h4">Controls by leverage</div>` : "";
     const list = res.controls;
     const act = list.filter((c) => c.exposes.length), ok = list.filter((c) => !c.exposes.length);
     const rows = act.map((c) => `<tr><td><span class="pill">${E(c.priority)}</span></td><td><b>${E(c.fix)}</b><div class="sub" style="margin:2px 0 0">${E(c.controlType)}${S.persona === "sec" && c.evidence ? ` · evidence: ${E(c.evidence)}` : ""}</div></td>
@@ -479,36 +506,10 @@
     const matrix = topF.length && topC.length ? `<div class="h4">Threat-to-control matrix</div><div class="sub">The controls that recur across the most live risks (columns), and the risks they touch (rows). ✗ missing · ½ partial · ? unknown · ✓ in place.</div>
       <div class="mxwrap"><table class="tbl matrix"><thead><tr><th>Risk</th>${topC.map((c, i) => `<th title="${E(c.fix)}">C${i + 1}</th>`).join("")}</tr></thead><tbody>${topF.map((f) => `<tr><td>${statusBadge(f)} ${E(f.title)}</td>${topC.map((c) => cell(f, c)).join("")}</tr>`).join("")}</tbody></table></div>
       <div class="sub">${topC.map((c, i) => `C${i + 1} = ${E(c.fix)}`).join(" · ")}</div>` : "";
-    return `<div class="sub">Each control, what it protects and what is still exposed without it. <b>Leverage</b> is high when a control addresses 3+ live risks across 2+ components. "Paths cut" counts derived paths where this control is the only gap at some step. Priority: Now / Next / Later. Control answers are self-reported; see Evidence.</div>
+    return `${qw}<div class="sub">Each control, what it protects and what is still exposed without it. <b>Leverage</b> is high when a control addresses 3+ live risks across 2+ components. "Paths cut" counts derived paths where this control is the only gap at some step. Priority: Now / Next / Later. Control answers are self-reported; see Evidence.</div>
       ${act.length ? `<div class="mxwrap"><table class="tbl"><thead><tr><th>When</th><th>Control</th><th>Status</th><th>Risks exposed</th><th>Protects</th><th>Components</th><th>Chains</th><th>Paths cut / on</th><th>Leverage</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<div class="empty">No control gaps with your current answers.</div>'}
       ${matrix}
       ${ok.length ? `<div class="h4">Controls in place (${ok.filter((c) => c.status === "in_place").length})</div><div class="sub">${ok.filter((c) => c.status === "in_place").map((c) => `${E(c.fix)}${c.chainsBlocked.length ? ` (blocks ${c.chainsBlocked.length} chain${c.chainsBlocked.length === 1 ? "" : "s"})` : ""}`).join(" · ")}</div>` : ""}`;
-  }
-  function evidenceTab() {
-    const ctl = res.controls;
-    const ev = S.evidence;
-    const o = (v, l, cur) => `<option value="${E(v)}" ${cur === v ? "selected" : ""}>${E(l)}</option>`;
-    const list = ev.map((e) => {
-      const st = RP.evidenceStatus(e); const c = R.qById[e.control];
-      return `<tr><td>${E(c ? T(c.fix_label || c.ask) : e.control)}${e.finding ? `<div class="sub" style="margin:0">${E(findTitle(e.finding))}</div>` : ""}</td><td>${E(LABEL(e.type))}</td><td>${E(e.ref)}${e.description ? `<div class="sub" style="margin:0">${E(e.description)}</div>` : ""}</td>
-        <td><select class="select sm" data-ev-status="${E(e.id)}">${RP.EV_STATUS.map((v) => o(v, RP.EV_STATUS_TXT[v], e.status)).join("")}</select>${st === "expired" ? ' <span class="pill unv">expired</span>' : ""}</td>
-        <td>${E(e.added || "")}${e.expires ? `<div class="sub" style="margin:0">expires ${E(e.expires)}</div>` : ""}</td><td><button class="btn sm ghost" data-act="ev-del" data-id="${E(e.id)}">Remove</button></td></tr>`;
-    }).join("");
-    const counts = RP.EV_STATUS.concat("expired").map((k) => `${ev.filter((e) => RP.evidenceStatus(e) === k).length} ${RP.EV_STATUS_TXT[k].toLowerCase()}`).join(" · ");
-    const missing = ctl.filter((c) => c.status === "in_place" && !ev.some((e) => e.control === c.q && ["reviewed", "validated"].includes(RP.evidenceStatus(e))));
-    return `<div class="banner">Evidence is recorded as references and notes, kept in this browser and exported only when you export. Adding evidence never changes a control's answer or a risk rating, and "validated" means a person reviewed it, not that this tool verified it.</div>
-      <div class="card" style="margin-top:12px"><div style="font-weight:600">Add evidence</div><div class="evgrid">
-        <div><label class="label-sm">Control</label><select class="select" id="evControl">${ctl.map((c) => o(c.q, c.fix, "")).join("")}</select></div>
-        <div><label class="label-sm">Finding (optional)</label><select class="select" id="evFinding">${o("", "—", "")}${res.findings.map((f) => o(f.id, f.title, "")).join("")}</select></div>
-        <div><label class="label-sm">Type</label><select class="select" id="evType">${RP.EV_TYPES.map((v) => o(v, LABEL(v), "document")).join("")}</select></div>
-        <div><label class="label-sm">Status</label><select class="select" id="evStatus">${RP.EV_STATUS.map((v) => o(v, RP.EV_STATUS_TXT[v], "supplied")).join("")}</select></div>
-        <div class="half"><label class="label-sm">Reference (link, file name, ticket)</label><input class="input" id="evRef" maxlength="500"></div>
-        <div><label class="label-sm">Expires</label><input class="input" type="date" id="evExpires"></div>
-        <div class="full"><label class="label-sm">Description / reviewer notes</label><input class="input" id="evDesc" maxlength="1000"></div>
-      </div><div style="margin-top:10px"><button class="btn primary sm" data-act="ev-add">Add evidence</button></div></div>
-      <div class="sub" style="margin-top:12px">${ev.length} record${ev.length === 1 ? "" : "s"}: ${E(counts)}</div>
-      ${list ? `<div class="mxwrap"><table class="tbl"><thead><tr><th>Control / finding</th><th>Type</th><th>Reference</th><th>Status</th><th>Dates</th><th></th></tr></thead><tbody>${list}</tbody></table></div>` : ""}
-      ${missing.length ? `<div class="h4">Controls answered "yes" without reviewed evidence (${missing.length})</div><div class="sub">${missing.map((c) => E(c.fix)).join(" · ")}</div>` : ""}`;
   }
   function compareTab() {
     const o = (v, l, cur) => `<option value="${E(v)}" ${cur === v ? "selected" : ""}>${E(l)}</option>`;
@@ -546,7 +547,7 @@
         <div class="sub" style="margin-top:10px">Executive report: architecture, scope, inherent vs residual risk, top risks, critical paths, lifecycle distribution and a fix roadmap.</div>
         <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" data-act="print" data-mode="executive">Executive report (PDF)</button><button class="btn" data-act="export-md-exec">Executive (Markdown)</button></div></div>
       <div class="card"><div style="font-weight:650">Data</div><div class="sub" style="margin-top:4px">For pen-test planning, ticketing or your own tooling. CSV has one row per finding; JSON follows schema version ${E(RP.RESULT_SCHEMA_VERSION)}.</div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" data-act="export-csv">Findings (CSV)</button><button class="btn" data-act="export-json">Full result (JSON)</button><button class="btn" data-act="export-answers">Answers (JSON)</button><button class="btn" data-act="export-evidence">Evidence (CSV)</button></div></div></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" data-act="export-csv">Findings (CSV)</button><button class="btn" data-act="export-json">Full result (JSON)</button><button class="btn" data-act="export-answers">Answers (JSON)</button></div></div></div>
       <div class="banner" style="margin-top:16px">Exports are generated in your browser. Nothing is uploaded anywhere. Exported files contain your answers — store and share them as you would any security assessment.</div>`;
   }
   function reportPage(idx) {
@@ -554,14 +555,13 @@
     const open = res.findings.filter((f) => f.status === "open"), unv = res.findings.filter((f) => f.status === "unverified");
     const conf = res.chains.filter((c) => c.status === "confirmed").length, pot = res.chains.filter((c) => c.status === "potential").length, blk = res.chains.filter((c) => c.status === "blocked").length;
     const mit = res.findings.length - open.length - unv.length;
-    const groups = [
-      ["Findings", [["overview", "Overview", ""], ["risks", "Risks", open.length + unv.length], ["chains", "Attack paths", conf + pot + res.paths.distinct], ["graph", "Attack graph", ""]]],
-      ["Fix", [["controls", "Controls", ""], ["quick", "Quick wins", ""]]],
-      ["Assurance", [["coverage", "Coverage", ""], ["frameworks", "Frameworks", ""], ["compliance", "Compliance", res.compliance.length || ""], ["evidence", "Evidence", S.evidence.length || ""]]],
-      ["Share", [["compare", "Compare", snaps.length || ""], ["export", "Export", ""]]],
-    ];
-    const body = { overview: overviewTab, risks: risksTab, chains: chainsTab, graph: graphTab, controls: controlsTab, quick: quickWinsTab, coverage: coverageTab,
-      frameworks: frameworksTab, compliance: complianceTab, evidence: evidenceTab, compare: compareTab, export: exportTab }[S.tab] || overviewTab;
+    const TABS = [["overview", "Overview", ""], ["risks", "Risks", open.length + unv.length], ["chains", "Attack paths", conf + pot + res.paths.distinct], ["graph", "Attack graph", ""],
+      ["controls", "Controls", ""], ["frameworks", "Frameworks", ""], ["compliance", "Compliance", res.compliance.length || ""], ["coverage", "Coverage", ""], ["export", "Compare & export", ""]];
+    if (!TABS.some(([k]) => k === S.tab)) S.tab = "overview";
+    const body = { overview: overviewTab, risks: risksTab, chains: chainsTab, graph: graphTab, controls: controlsTab, coverage: coverageTab,
+      frameworks: frameworksTab, compliance: complianceTab, export: () => exportTab() + `<div class="h4">Compare with an earlier version</div>` + compareTab() }[S.tab];
+    const tabstrip = `<nav class="topnav" role="tablist" aria-label="Report sections">${TABS.map(([k, l, n]) =>
+      `<button role="tab" class="tn ${S.tab === k ? "on" : ""}" aria-selected="${S.tab === k}" data-act="tab" data-t="${k}">${E(l)}${n !== "" ? `<span class="cnt">${E(n)}</span>` : ""}</button>`).join("")}</nav>`;
     const c = res.completeness;
     const firstGap = steps.findIndex((sid) => sid !== "report" && sid !== "setup" && (() => { const [d, t] = progress(sid); return d < t; })());
     const SEVC = { Critical: "crit", High: "high", Medium: "med", Low: "low", None: "none" };
@@ -569,7 +569,11 @@
     const status = c.percent < 70
       ? `<div class="cv-status"><span class="dot warn"></span><div><b>Preliminary.</b> ${c.percent}% of applicable questions answered; ${c.unknownControls} control${c.unknownControls === 1 ? " is" : "s are"} still unknown, so ${unv.length} risk${unv.length === 1 ? " is" : "s are"} unverified.${res.potentialOverall !== res.overall ? ` The rating could rise to <b>${E(res.potentialOverall)}</b>.` : ""}</div>${firstGap >= 0 ? `<button class="btn sm" data-act="go" data-i="${firstGap}">Continue answering →</button>` : ""}</div>`
       : c.unknownControls ? `<div class="cv-status"><span class="dot info"></span><div>${c.unknownControls} control${c.unknownControls === 1 ? " is" : "s are"} unknown; ${unv.length} risk${unv.length === 1 ? " is" : "s are"} unverified${res.potentialOverall !== res.overall ? ` (could rise to <b>${E(res.potentialOverall)}</b>)` : ""}.</div>${firstGap >= 0 ? `<button class="btn sm" data-act="go" data-i="${firstGap}">Answer them →</button>` : ""}</div>` : "";
-    return `<section class="cover">
+    const compact = `<div class="mini-head"><div class="mh-t">${E(S.project || "Untitled assessment")}</div><div class="mh-r">${sev(res.overall, res.overall === "None" ? "No confirmed risks" : res.overall + " overall")}<span class="sub" style="margin:0">${open.length} confirmed · ${unv.length} unverified · ${c.percent}% complete</span></div></div>`;
+    if (S.tab !== "overview") return `${tabstrip}${compact}
+      ${body()}
+      <div style="margin-top:22px"><button class="btn" data-act="go" data-i="${idx - 1}">← Back to questions</button></div>`;
+    return `${tabstrip}<section class="cover">
         <div class="cv-top">
           <div class="cv-id"><div class="eyebrow">Threat model report</div>
             <input class="title-input" id="projName" placeholder="Untitled assessment" value="${E(S.project)}" maxlength="120" aria-label="Assessment name" title="Click to rename">
@@ -583,8 +587,6 @@
         </div>
         ${status}
       </section>
-      <nav class="tabbar" role="tablist" aria-label="Report sections">${groups.map(([g, ts]) => `<div class="tg"><div class="tg-l">${E(g)}</div><div class="tg-b">${ts.map(([k, l, n]) =>
-        `<button role="tab" class="tab ${S.tab === k ? "on" : ""}" aria-selected="${S.tab === k}" data-act="tab" data-t="${k}">${E(l)}${n !== "" ? `<span class="cnt">${E(n)}</span>` : ""}</button>`).join("")}</div></div>`).join("")}</nav>
       ${body()}
       <div style="margin-top:22px"><button class="btn" data-act="go" data-i="${idx - 1}">← Back to questions</button></div>`;
   }
@@ -611,7 +613,7 @@
     } else if (m.kind === "project") {
       body = `<h2>Save, open or share</h2>
         <div class="pm">
-          <div class="pm-row"><div><b>Download a copy</b><div class="sub" style="margin:2px 0 0">Save your answers and evidence notes to a file, to keep or to continue later.</div></div><button class="btn sm" data-act="export-answers">Download</button></div>
+          <div class="pm-row"><div><b>Download a copy</b><div class="sub" style="margin:2px 0 0">Save your answers to a file, to keep or to continue later.</div></div><button class="btn sm" data-act="export-answers">Download</button></div>
           <div class="pm-row"><div><b>Open a saved file</b><div class="sub" style="margin:2px 0 0">Continue from a file you downloaded earlier. It replaces your current answers.</div></div><label class="btn sm">Choose file<input type="file" accept="application/json" class="visually-hidden" data-act="import"></label></div>
           <div class="pm-row"><div><b>Share a link</b><div class="sub" style="margin:2px 0 0">Send this assessment to someone. You can protect the link with a passphrase.</div></div><button class="btn sm" data-act="share">Create link…</button></div>
         </div>
@@ -637,7 +639,7 @@
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1500);
   }
-  const meta = (mode) => ({ project: S.project, evidence: S.evidence, tests: S.tests, persona: S.persona, rulesVersion: RULES_VERSION, mode });
+  const meta = (mode) => ({ project: S.project, tests: S.tests, persona: S.persona, rulesVersion: RULES_VERSION, mode });
   const toMarkdown = (mode) => RP.toMarkdown(R, res, meta(mode));
   const toCSV = () => RP.toCSV(R, res, meta());
   function printView(mode) {
@@ -712,9 +714,6 @@
       const id = el.dataset.test;
       if (el.value === "untested") delete S.tests[id]; else S.tests[id] = { status: el.value, date: new Date().toISOString().slice(0, 10) };
       S.tests = RP.sanitizeTests(R, S.tests); save(); render();
-    } else if (el.matches("select[data-ev-status]")) {
-      const e = S.evidence.find((x) => x.id === el.dataset.evStatus);
-      if (e) { e.status = el.value; if (el.value !== "supplied") e.reviewed_on = new Date().toISOString().slice(0, 10); S.evidence = RP.sanitizeEvidence(R, S.evidence); save(); render(); }
     } else if (el.matches('select[data-act="compare-with"]')) { S.compareWith = el.value; S.compareFile = null; render(); }
     else if (el.matches('input[data-act="compare-import"]') && el.files[0]) {
       const name = el.files[0].name;
@@ -745,10 +744,10 @@
     if (act === "go") { S.step = Number(el.dataset.i); S.openMs = null; render(); window.scrollTo(0, 0); }
     else if (act === "persona") { S.persona = el.dataset.v; render(); }
     else if (act === "mode") { S.mode = el.dataset.v; render(); }
-    else if (act === "tab") { S.tab = el.dataset.t; render(); }
+    else if (act === "tab") { S.tab = el.dataset.t; S.openFinding = null; render(); window.scrollTo(0, 0); }
     else if (act === "ms-toggle") { S.openMs = S.openMs === el.dataset.q ? null : el.dataset.q; render(); }
     else if (act === "ms-remove") { ev.stopPropagation(); const q = el.dataset.q; setAnswer(q, (S.answers[q] || []).filter((v) => v !== el.dataset.v)); render(); }
-    else if (act === "pick") { const q = el.dataset.q; setAnswer(q, S.answers[q] === el.dataset.v ? "" : el.dataset.v); render(); }
+    else if (act === "pick") { const fd = el.closest("details.finding"); if (fd) S.openFinding = fd.dataset.id; const q = el.dataset.q; setAnswer(q, S.answers[q] === el.dataset.v ? "" : el.dataset.v); render(); }
     else if (act === "chip") {
       const q = R.qById[el.dataset.q], cur = new Set(S.answers[q.id] || []);
       cur.has(el.dataset.v) ? cur.delete(el.dataset.v) : cur.add(el.dataset.v);
@@ -764,19 +763,13 @@
       S = { ...fresh(), persona: S.persona };
       try { for (const k of LEGACY) localStorage.removeItem(k); } catch (e) { /* ignore */ } // cleared answers must not come back via migration
       render();
-    } else if (act === "export-answers") download(slug() + "-answers.json", "application/json", JSON.stringify({ project: S.project, rulesVersion: RULES_VERSION, answers: S.answers, evidence: S.evidence, tests: S.tests }, null, 2));
+    } else if (act === "export-answers") download(slug() + "-answers.json", "application/json", JSON.stringify({ project: S.project, rulesVersion: RULES_VERSION, answers: S.answers, tests: S.tests }, null, 2));
     else if (act === "export-md") download(slug() + ".md", "text/markdown", toMarkdown("technical"));
     else if (act === "export-md-exec") download(slug() + "-executive.md", "text/markdown", toMarkdown("executive"));
-    else if (act === "export-evidence") download(slug() + "-evidence.csv", "text/csv", RP.evidenceCSV(R, S.evidence));
+    else if (act === "fw") { S.fw = el.dataset.k; render(); }
+    else if (act === "open-finding") { S.tab = "risks"; S.filters = { ...fresh().filters, status: "all" }; S.openFinding = el.dataset.id; render();
+      const d = document.querySelector(`details.finding[data-id="${CSS.escape(el.dataset.id)}"]`); if (d) { d.open = true; d.scrollIntoView({ behavior: "smooth", block: "start" }); } }
     else if (act === "toggle-paths") { S.showAllPaths = !S.showAllPaths; render(); }
-    else if (act === "ev-add") {
-      const g = (id) => document.getElementById(id).value;
-      const rec = { id: rid("ev"), control: g("evControl"), finding: g("evFinding"), type: g("evType"), status: g("evStatus"), ref: g("evRef"), description: g("evDesc"),
-        expires: g("evExpires"), added: new Date().toISOString().slice(0, 10), snapshot: snaps.length ? snaps[snaps.length - 1].id : undefined };
-      const clean = RP.sanitizeEvidence(R, S.evidence.concat(rec));
-      if (clean.length === S.evidence.length) { toast("Add a reference or a description"); return; }
-      S.evidence = clean; save(); render(); toast("Evidence recorded — it doesn't change any rating");
-    } else if (act === "ev-del") { S.evidence = S.evidence.filter((x) => x.id !== el.dataset.id); save(); render(); }
     else if (act === "snap-save") {
       const label = RP.cleanText(document.getElementById("snapLabel").value || "", 80);
       snaps = RP.sanitizeSnapshots(R, snaps.concat(RP.makeSnapshot(res, { label, project: S.project }, rid("snap"))));

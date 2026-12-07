@@ -13,7 +13,14 @@
 - Every assessment now starts with a setup step: name, who the report is for (AI/ML engineer or pen tester), and depth (Quick or Thorough). The always-visible top bar is gone. The sidebar shows the engagement and its settings; click it to change them.
 - The report header is a single cover card: rating panel, one row of figures, and one status line with "Continue answering".
 
+**Report navigation and clarity**
+- The report sections are one prominent tab strip at the top of the report, sticky while scrolling: Overview · Risks · Attack paths · Attack graph · Controls · Frameworks · Compliance · Coverage · Compare & export. Overview is the default. The full cover appears on Overview; other tabs show a compact header.
+- Quick wins moved into Controls. Compare moved into Compare & export.
+- **Frameworks:** pick a framework (pills with triggered/total counts). Items are grouped as *confirmed gap*, *needs confirming*, *covered by your controls*, *not triggered* and *not covered by these rules*. Each item lists the actual findings that trigger it; click one to open it in Risks.
+- **Settling unverified risks:** the Risks tab opens with the control questions that would settle the most unverified risks, answerable in place. Every unverified finding shows its own questions. In Quick mode, answering a Thorough-only control now counts.
+
 **Removed**
+- The evidence register (records, statuses, CSV). Each control still describes the evidence that would prove it.
 - Remediation tracking (owner, priority, target date, status, risk acceptance, closure evidence), with its tab, filters, form and CSV columns. ModelX is a threat-modelling tool, not a ticket tracker: export findings (CSV or JSON) into your own tracker. Remediation data in older saved files is ignored.
 
 **Fixes**
@@ -58,7 +65,6 @@
 - Remediation:
   - new fields: plan, compensating controls, risk acceptance (by, until, notes), closure evidence
   - dashboard and filters: critical/high, unverified, open, overdue, no owner, accepted
-- Evidence register: references only, statuses including expired, and a CSV export. It never changes a rating.
 - Snapshots (browser-local, up to 30) and comparison with a snapshot or an earlier exported file. Both sides are re-evaluated with the current rules. The comparison shows new, resolved and reopened findings; severity, status, control and chain changes; and the risk change.
 
 **Reports**

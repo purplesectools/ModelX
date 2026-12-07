@@ -13,9 +13,8 @@ Free, deterministic threat modelling for **any AI or ML system**. Describe your 
 - **Alternative attack paths:** derived from typed relations between *your* findings (initial access, execution, credential access, lateral movement, exfiltration…), with alternative routes to the same outcome, shared prerequisites, the cheapest place to cut, blocked relations and a test-result record for each path.
 - **Controls view:** for each control, the risks it protects, the risks it leaves exposed, the components affected, the chains and paths it cuts, its leverage and a Now/Next/Later priority; plus a threat-to-control matrix.
 - **Compare versions:** save snapshots in the browser or load an earlier export, then see new, resolved and reopened findings, severity and control changes, chain changes and the change in risk.
-- **Evidence register:** references with type, status (supplied, reviewed, validated, rejected, expired) and dates. Evidence never changes a rating.
 - **Coverage:** assessment completeness by section; risk by lifecycle stage, component and attack vector; control effectiveness by type (preventive, detective, corrective).
-- **Exports:** executive and technical reports (PDF via print, or Markdown), findings CSV, evidence CSV, comparison Markdown, versioned JSON.
+- **Exports:** executive and technical reports (PDF via print, or Markdown), findings CSV, comparison Markdown, versioned JSON.
 
 It covers LLM apps, RAG, agents, MCP, AI tooling and harnesses (coding agents, agent frameworks, eval and red-team harnesses), classical ML (classification, fraud, recommenders, computer vision, forecasting, NLP, graph ML, reinforcement learning), data labelling, LLM fine-tuning and preference tuning (RLHF/DPO), federated learning, AutoML, distillation, model conversion and quantization, release and rollback, failover and model retirement, generative media, file and media input, edge and on-device models, and the platform underneath: hosting, encryption, network, ML platform access, CI/CD, dependencies, service identities, logs and documentation.
 

@@ -17,9 +17,6 @@
   const CHAIN_STATUS = { confirmed: "Confirmed", potential: "Potential", blocked: "Blocked" };
   const LIMITS = { project: 120, owner: 80, notes: 1000, short: 500 };
   const DATE = /^\d{4}-\d{2}-\d{2}$/;
-  const EV_TYPES = ["document", "screenshot", "test_output", "configuration", "ticket", "other"];
-  const EV_STATUS = ["supplied", "reviewed", "validated", "rejected"];
-  const EV_STATUS_TXT = { supplied: "Supplied (not reviewed)", reviewed: "Reviewed", validated: "Validated by reviewer", rejected: "Rejected", expired: "Expired" };
   const TEST_STATUS = ["untested", "exploited", "partially_exploited", "not_exploitable"];
   const TEST_STATUS_TXT = { untested: "Untested", exploited: "Exploited in test", partially_exploited: "Partly exploited", not_exploitable: "Not exploitable in test" };
   const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
@@ -64,30 +61,6 @@
     if (on) { storage.setItem(STORAGE.noStore, "1"); return purgeAssessmentData(storage); }
     storage.removeItem(STORAGE.noStore); return [];
   }
-
-  /** Evidence records: references and notes only. Evidence never changes a control's answer. */
-  function sanitizeEvidence(R, list) {
-    if (!Array.isArray(list)) return [];
-    const out = [], ids = new Set();
-    for (const e of list.slice(0, 500)) {
-      if (!e || typeof e !== "object") continue;
-      const id = /^ev-[a-z0-9]{4,24}$/.test(e.id) ? e.id : null;
-      if (!id || ids.has(id)) continue;
-      const q = R.qById[e.control];
-      if (!q || q.type !== "control") continue;
-      const x = { id, control: e.control, type: EV_TYPES.includes(e.type) ? e.type : "other", status: EV_STATUS.includes(e.status) ? e.status : "supplied" };
-      if (e.finding && has(R.tById, e.finding)) x.finding = e.finding;
-      x.ref = oneLine(e.ref || "", LIMITS.short);
-      if (e.description) x.description = cleanText(e.description, LIMITS.notes);
-      if (e.reviewer_notes) x.reviewer_notes = cleanText(e.reviewer_notes, LIMITS.notes);
-      for (const k of ["added", "expires", "reviewed_on"]) if (typeof e[k] === "string" && DATE.test(e[k])) x[k] = e[k];
-      if (e.snapshot && /^snap-[a-z0-9]{4,24}$/.test(e.snapshot)) x.snapshot = e.snapshot;
-      if (!x.ref && !x.description) continue;
-      ids.add(id); out.push(x);
-    }
-    return out;
-  }
-  const evidenceStatus = (e, now) => (e.expires && e.expires < (now || today()) ? "expired" : e.status);
 
   /** Test results recorded against attack chains and derived paths. */
   function sanitizeTests(R, t) {
@@ -190,21 +163,14 @@
     return L.join("\n");
   }
 
-  const EV_COLUMNS = ["evidence_id", "control", "control_question", "finding", "type", "reference", "description", "status", "added", "reviewed_on", "expires", "reviewer_notes", "snapshot"];
-  function evidenceCSV(R, list) {
-    const rows = list.map((e) => [e.id, e.control, R.qById[e.control] ? ATMtext(R.qById[e.control].ask) : "", e.finding || "", e.type, e.ref, e.description, evidenceStatus(e), e.added, e.reviewed_on, e.expires, e.reviewer_notes, e.snapshot]);
-    return [EV_COLUMNS, ...rows].map((r) => r.map(csvCell).join(",")).join("\r\n");
-  }
-  const ATMtext = (v) => (v && typeof v === "object" ? v.sec || v.ai : String(v || ""));
-
-  /** Parse a saved answers / result file. Returns { project, answers, evidence, tests } or throws. */
+  /** Parse a saved answers / result file. Returns { project, answers, tests } or throws. */
   function parseSaved(R, txt) {
     if (typeof txt !== "string" || txt.length > 2000000) throw new Error("File too large");
     const d = JSON.parse(txt);
     if (!d || typeof d !== "object") throw new Error("Not an answers file");
     const answers = sanitizeAnswers(R, d.answers);
     if (!Object.keys(answers).length) throw new Error("No recognised answers");
-    return { project: cleanText(d.project || "", LIMITS.project).replace(/[\r\n]/g, " "), answers, evidence: sanitizeEvidence(R, d.evidence), tests: sanitizeTests(R, d.tests), rulesVersion: oneLine((d.tool && d.tool.rules) || d.rulesVersion || "", 20) };
+    return { project: cleanText(d.project || "", LIMITS.project).replace(/[\r\n]/g, " "), answers, tests: sanitizeTests(R, d.tests), rulesVersion: oneLine((d.tool && d.tool.rules) || d.rulesVersion || "", 20) };
   }
 
   // ── Share links ──────────────────────────────────────────────────────────
@@ -260,6 +226,7 @@
   const fwLines = (R, maps) => Object.entries(maps || {}).map(([fw, ids]) => `${FW_SHORT[fw] || fw}: ${ids.map((i) => `${i}${(R.frameworks[fw] && R.frameworks[fw].items && R.frameworks[fw].items[i] && R.frameworks[fw].items[i] !== i) ? " " + R.frameworks[fw].items[i] : ""}`).join(", ")}`);
   const titleOf = (res, id) => { const f = res.findings.find((x) => x.id === id); return f ? f.title : id; };
   
+  const ATMtext = (v) => (v && typeof v === "object" ? v.sec || v.ai : String(v || ""));
   const ansText = (R, qid, v) => {
     const q = R.qById[qid]; if (!q || v === undefined) return "";
     return [].concat(v).map((x) => { const o = q.options.find((y) => y.value === x); return o ? (o.short || ATMtext(o.label)) : x; }).join(", ");
@@ -372,8 +339,6 @@
       const tag = f.status === "mitigated" ? "Mitigated" : f.status === "unverified" ? `Unverified · ${f.severity}` : f.severity;
       L.push(`### [${tag}] ${f.title}`, "");
       L.push(`Residual ${f.score}/25 (likelihood ${f.likelihood} × impact ${f.impact}) · inherent ${f.inherent.score}/25 · ${f.confidence} confidence · ${AREA[f.area]} · lifecycle: ${f.lifecycle} · component: ${f.component} · vector: ${f.vector} · goal: ${f.goalLabel}`, "");
-      const ev = (m.evidence || []).filter((e) => e.finding === f.id || f.controls.some((c) => c.q === e.control));
-      if (ev.length) L.push("**Evidence on record** (references only; not independently verified)", "", ...ev.map((e) => `- ${EV_STATUS_TXT[evidenceStatus(e)]}: ${e.ref || e.description} (${e.type}, control: ${e.control})`), "");
       L.push(f.story, "");
       L.push("**Attack path**", "", ...f.path.map((p, i) => `${i + 1}. ${p.step}${p.control ? ` — ${p.control.status === "in_place" ? "blocked by" : STATUS_TXT[p.control.status].toLowerCase()}: ${p.control.fix}` : ""}`), "");
       L.push(`**What the attacker gets:** ${f.consequence}`, "", `**Fix:** ${f.fix}`, "", `**Quick win:** ${f.quickWin}`, "");
@@ -416,8 +381,7 @@
   const CSV_COLUMNS = ["finding_id", "title", "status", "severity", "residual_score", "likelihood", "impact", "inherent_score", "inherent_severity", "confidence",
     "area", "lifecycle", "component", "vector", "attacker_goal", "missing_controls", "unknown_controls", "controls_in_place", "evidence_to_request",
     "quick_win", "fix", "test_tools", "test_steps", "pass_criteria", "related_findings", "chains",
-    "owasp_llm", "owasp_ml", "owasp_agentic", "owasp_mcp", "mitre_atlas", "nist_ai_rmf", "nist_ai_600_1",
-    "evidence_on_record"];
+    "owasp_llm", "owasp_ml", "owasp_agentic", "owasp_mcp", "mitre_atlas", "nist_ai_rmf", "nist_ai_600_1"];
   function toCSV(R, res, meta) {
     const chainsOf = (id) => res.chains.filter((c) => c.steps.some((s) => s.findings.includes(id))).map((c) => `${c.id} (${c.status})`).join("; ");
     const rows = res.findings.map((f) => {
@@ -429,8 +393,7 @@
         f.evidence.join(" | "),
         f.quickWin, f.fix, f.test.tools, f.test.steps.join(" | "), f.test.pass, f.related.join(" "), chainsOf(f.id),
         (f.maps.owasp_llm || []).join(" "), (f.maps.owasp_ml || []).join(" "), (f.maps.owasp_asi || []).join(" "), (f.maps.owasp_mcp || []).join(" "),
-        (f.maps.atlas || []).join(" "), (f.maps.nist_ai_rmf || []).join("; "), (f.maps.nist_genai || []).join("; "),
-        ((meta && meta.evidence) || []).filter((e) => e.finding === f.id || f.controls.some((c) => c.q === e.control)).map((e) => `${e.id}:${evidenceStatus(e)}`).join(" ")];
+        (f.maps.atlas || []).join(" "), (f.maps.nist_ai_rmf || []).join("; "), (f.maps.nist_genai || []).join("; ")];
     });
     return [CSV_COLUMNS, ...rows].map((r) => r.map(csvCell).join(",")).join("\r\n");
   }
@@ -443,7 +406,7 @@
       tool: { name: "ModelX", engine: res.engine, rules: m.rulesVersion || "" },
       frameworks: Object.fromEntries(Object.entries(R.frameworks).map(([k, v]) => [k, { label: v.label, version: v.version, status: v.status || "", mapped_on: v.mapped_on || "" }])),
       project: m.project || "", mode: res.mode, persona: res.persona,
-      answers: res.answers, evidence: m.evidence || [], tests: m.tests || {},
+      answers: res.answers, tests: m.tests || {},
       result: {
         overall: res.overall, potential_overall: res.potentialOverall, inherent_overall: res.inherentOverall,
         counts: res.counts, unverified_counts: res.unverifiedCounts, risk_totals: res.riskTotals,
@@ -459,10 +422,10 @@
   return {
     escapeHTML, cleanText, sanitizeAnswers, parseSaved,
     encodePlain, encodeEncrypted, readHash, decrypt, b64urlEncode, b64urlDecode,
-    toMarkdown, toCSV, toJSON, CSV_COLUMNS, RESULT_SCHEMA_VERSION,
+    toMarkdown, toCSV, toJSON, CSV_COLUMNS, csvCell, RESULT_SCHEMA_VERSION,
     STORAGE, purgeAssessmentData, setNoStore,
-    sanitizeEvidence, evidenceStatus, sanitizeTests, sanitizeSnapshots, makeSnapshot, compare, comparisonMarkdown, evidenceCSV, EV_COLUMNS,
-    EV_TYPES, EV_STATUS, EV_STATUS_TXT, TEST_STATUS, TEST_STATUS_TXT,
+    sanitizeTests, sanitizeSnapshots, makeSnapshot, compare, comparisonMarkdown,
+    TEST_STATUS, TEST_STATUS_TXT,
     FW_SHORT, AREA, PERSONA, STATUS_TXT, FINDING_STATUS, CHAIN_STATUS, PBKDF2_ITERATIONS,
   };
 });

@@ -865,7 +865,8 @@
     const persona = (opts && opts.persona) || "sec";
     const { questions: applicableQs, answers: eff0 } = applicable(R, answers);
     const applicableIds = new Set(applicableQs.map((q) => q.id));
-    const asked = applicableQs.filter((q) => mode === "thorough" || q.tier === "core");
+    // Quick mode asks core questions, but any question the user has answered counts too.
+    const asked = applicableQs.filter((q) => mode === "thorough" || q.tier === "core" || (q.id in eff0 && eff0[q.id] !== "unsure"));
     const askedIds = new Set(asked.map((q) => q.id));
     const eff = Object.fromEntries(Object.entries(eff0).filter(([k]) => askedIds.has(k)));
 
